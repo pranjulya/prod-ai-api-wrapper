@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.config import ConfigError, load_settings
@@ -84,3 +86,40 @@ def test_settings_repr_hides_secrets(monkeypatch):
     assert "test-webhook-secret" not in repr(settings)
     assert "test-wrapper-key" not in repr(settings)
     assert redis_password not in repr(settings)
+
+
+@pytest.mark.parametrize("name", ["OPENAI_API_KEY", "OPENAI_WEBHOOK_SECRET", "WRAPPER_API_KEY"])
+@pytest.mark.parametrize("value", ["replace-with-anything", " REPLACE-WITH-anything "])
+def test_placeholder_secret_is_rejected_without_its_value(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ConfigError, match=f"{name} still has its .env.example placeholder value") as error:
+        load_settings()
+
+    assert "anything" not in str(error.value)
+
+
+def env_example() -> dict[str, str]:
+    values = {}
+    for line in (Path(__file__).parents[1] / ".env.example").read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            values[name] = value
+    return values
+
+
+def test_env_example_requires_replacing_only_the_external_secrets(monkeypatch):
+    example = env_example()
+    for name, value in example.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
+        load_settings()
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real-key")
+    with pytest.raises(ConfigError, match="OPENAI_WEBHOOK_SECRET"):
+        load_settings()
+
+    monkeypatch.setenv("OPENAI_WEBHOOK_SECRET", "whsec-real-secret")
+    assert load_settings().wrapper_api_key == example["WRAPPER_API_KEY"]

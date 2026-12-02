@@ -81,7 +81,9 @@ def main():
     # 3. Authentication enforcement
     try:
         res = client.post("/v1/responses", json={"input": "Hello"})
-        all_passed &= check("Auth Guard: Missing Bearer Token", res.status_code == 401, f"-> HTTP {res.status_code} (401 Expected)")
+        all_passed &= check(
+            "Auth Guard: Missing Bearer Token", res.status_code == 401, f"-> HTTP {res.status_code} (401 Expected)"
+        )
     except Exception as exc:
         all_passed &= check("Auth Guard: Missing Bearer Token", False, f"-> {exc}")
 
@@ -89,7 +91,9 @@ def main():
     headers = {"Authorization": f"Bearer {api_key}"}
     try:
         res = client.post("/v1/responses", headers=headers, json={"input": "Hello"})
-        all_passed &= check("Validation: Missing Idempotency-Key", res.status_code == 422, f"-> HTTP {res.status_code} (422 Expected)")
+        all_passed &= check(
+            "Validation: Missing Idempotency-Key", res.status_code == 422, f"-> HTTP {res.status_code} (422 Expected)"
+        )
     except Exception as exc:
         all_passed &= check("Validation: Missing Idempotency-Key", False, f"-> {exc}")
 
@@ -105,21 +109,37 @@ def main():
     try:
         res = client.post("/v1/responses", headers=req_headers, json={"input": "Say 'OK' in one word."})
         cid_propagated = res.headers.get("x-correlation-id") == custom_cid
-        all_passed &= check("Correlation ID Header Propagation", cid_propagated, f"-> Returned: {res.headers.get('x-correlation-id')}")
+        all_passed &= check(
+            "Correlation ID Header Propagation", cid_propagated, f"-> Returned: {res.headers.get('x-correlation-id')}"
+        )
 
         if res.status_code == 200:
             data = res.json()
-            check("Synchronous Response (/v1/responses)", True, f"-> Model: {data.get('model')}, Output: {data.get('output_text')[:30]}...")
+            check(
+                "Synchronous Response (/v1/responses)",
+                True,
+                f"-> Model: {data.get('model')}, Output: {data.get('output_text')[:30]}...",
+            )
 
             # 6. Idempotency replay check
             res_replay = client.post("/v1/responses", headers=req_headers, json={"input": "Say 'OK' in one word."})
-            all_passed &= check("Idempotency Replay (Same Key & Payload)", res_replay.status_code == 200, "-> Successfully replayed cached response")
+            all_passed &= check(
+                "Idempotency Replay (Same Key & Payload)",
+                res_replay.status_code == 200,
+                "-> Successfully replayed cached response",
+            )
 
             # 7. Idempotency conflict check (Same Key, different payload)
             res_conflict = client.post("/v1/responses", headers=req_headers, json={"input": "Different prompt text"})
-            all_passed &= check("Idempotency Conflict Guard (409 on Payload Mismatch)", res_conflict.status_code == 409, f"-> HTTP {res_conflict.status_code}")
+            all_passed &= check(
+                "Idempotency Conflict Guard (409 on Payload Mismatch)",
+                res_conflict.status_code == 409,
+                f"-> HTTP {res_conflict.status_code}",
+            )
         else:
-            print(f"  {YELLOW}Note: Synchronous call returned HTTP {res.status_code} (expected if OpenAI API key is placeholder).{RESET}")
+            print(
+                f"  {YELLOW}Note: Synchronous call returned HTTP {res.status_code} (expected if OpenAI API key is placeholder).{RESET}"
+            )
     except Exception as exc:
         all_passed &= check("Synchronous API Execution", False, f"-> {exc}")
 
@@ -130,7 +150,9 @@ def main():
         "Idempotency-Key": bg_idem_key,
     }
     try:
-        res_bg = client.post("/v1/responses/background", headers=bg_headers, json={"input": "Generate a background summary."})
+        res_bg = client.post(
+            "/v1/responses/background", headers=bg_headers, json={"input": "Generate a background summary."}
+        )
         if res_bg.status_code == 202:
             job_data = res_bg.json()
             job_id = job_data.get("id")
@@ -138,9 +160,15 @@ def main():
 
             # 9. Background Job Polling
             poll_res = client.get(f"/v1/responses/{job_id}", headers=headers)
-            all_passed &= check("Background Job Polling (GET /v1/responses/{id})", poll_res.status_code in (200, 202), f"-> Status: {poll_res.json().get('status')}")
+            all_passed &= check(
+                "Background Job Polling (GET /v1/responses/{id})",
+                poll_res.status_code in (200, 202),
+                f"-> Status: {poll_res.json().get('status')}",
+            )
         else:
-            print(f"  {YELLOW}Note: Background submission returned HTTP {res_bg.status_code} (expected with placeholder keys).{RESET}")
+            print(
+                f"  {YELLOW}Note: Background submission returned HTTP {res_bg.status_code} (expected with placeholder keys).{RESET}"
+            )
     except Exception as exc:
         all_passed &= check("Background Job Submission", False, f"-> {exc}")
 

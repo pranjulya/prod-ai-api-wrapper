@@ -74,8 +74,16 @@ def test_background_creation_and_replay(monkeypatch, captured_events):
     monkeypatch.setattr("app.main.create_openai_client", lambda settings: openai)
     monkeypatch.setattr("app.main.create_redis", lambda url: redis)
     with TestClient(create_app()) as client:
-        first = client.post("/v1/responses/background", headers=headers("background-key-sentinel-task-3"), json={"input": "prompt-sentinel-task-3"})
-        second = client.post("/v1/responses/background", headers=headers("background-key-sentinel-task-3"), json={"input": "prompt-sentinel-task-3"})
+        first = client.post(
+            "/v1/responses/background",
+            headers=headers("background-key-sentinel-task-3"),
+            json={"input": "prompt-sentinel-task-3"},
+        )
+        second = client.post(
+            "/v1/responses/background",
+            headers=headers("background-key-sentinel-task-3"),
+            json={"input": "prompt-sentinel-task-3"},
+        )
 
     assert first.status_code == second.status_code == 202
     assert first.json() == second.json()

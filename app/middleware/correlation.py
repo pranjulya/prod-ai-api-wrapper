@@ -32,7 +32,9 @@ def _route(request) -> str:
 class CorrelationMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         supplied_id = request.headers.get("X-Correlation-ID")
-        correlation_id = supplied_id if supplied_id and CORRELATION_ID_PATTERN.fullmatch(supplied_id) else str(uuid.uuid4())
+        correlation_id = (
+            supplied_id if supplied_id and CORRELATION_ID_PATTERN.fullmatch(supplied_id) else str(uuid.uuid4())
+        )
         request.state.correlation_id = correlation_id
         token = bind_correlation_id(correlation_id)
         started_at = time.perf_counter()

@@ -52,7 +52,9 @@ def event(records, name):
 
 def test_response_uses_default_model_and_normalizes_provider_response(fake_openai):
     with TestClient(create_app()) as client:
-        response = client.post("/v1/responses", headers=headers(**{"X-Correlation-ID": "request-123"}), json={"input": "Hi"})
+        response = client.post(
+            "/v1/responses", headers=headers(**{"X-Correlation-ID": "request-123"}), json={"input": "Hi"}
+        )
 
     assert response.status_code == 200
     body = response.json()
@@ -161,7 +163,9 @@ def test_response_replay_logs_idempotency_replayed_and_redacts_request_data(fake
         )
 
     replayed = event(captured_events, "idempotency_replayed")
-    completed = [record for record in event(captured_events, "request_completed") if record.get("openai_request_id")][-1]
+    completed = [record for record in event(captured_events, "request_completed") if record.get("openai_request_id")][
+        -1
+    ]
     assert first.status_code == second.status_code == 200
     assert len(replayed) == 1
     assert replayed[0]["operation"] == "create"

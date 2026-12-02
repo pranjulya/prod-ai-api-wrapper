@@ -23,9 +23,7 @@ def test_empty_default_model_uses_gpt_5_mini(monkeypatch):
     assert load_settings().default_model == "gpt-5-mini"
 
 
-@pytest.mark.parametrize(
-    "name", ["OPENAI_API_KEY", "OPENAI_WEBHOOK_SECRET", "WRAPPER_API_KEY"]
-)
+@pytest.mark.parametrize("name", ["OPENAI_API_KEY", "OPENAI_WEBHOOK_SECRET", "WRAPPER_API_KEY"])
 def test_missing_secret_is_reported_without_its_value(monkeypatch, name):
     monkeypatch.delenv(name)
 
@@ -59,7 +57,8 @@ def test_empty_or_malformed_allowlist_is_rejected(monkeypatch, value):
 
 
 @pytest.mark.parametrize(
-    "name", [
+    "name",
+    [
         "OPENAI_TIMEOUT_SECONDS",
         "RATE_LIMIT_REQUESTS",
         "RATE_LIMIT_WINDOW_SECONDS",

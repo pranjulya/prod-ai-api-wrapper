@@ -4,9 +4,7 @@ from fastapi.testclient import TestClient
 from app.config import ConfigError
 from app.main import create_app
 
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated"
-)
+pytestmark = pytest.mark.filterwarnings("ignore:Using `httpx` with `starlette.testclient` is deprecated")
 
 
 def test_liveness_reports_a_running_process():

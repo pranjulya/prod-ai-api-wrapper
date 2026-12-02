@@ -6,9 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated"
-)
+pytestmark = pytest.mark.filterwarnings("ignore:Using `httpx` with `starlette.testclient` is deprecated")
 
 
 def event(records, name):

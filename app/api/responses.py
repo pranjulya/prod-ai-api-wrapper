@@ -129,7 +129,9 @@ async def _reconcile_background_job(record: JobRecord, request: Request) -> JobR
 
 
 @router.post("/responses", response_model=ResponsesResponse)
-async def create_response(payload: ResponsesRequest, request: Request, idempotency_key: str | None = Header(default=None)) -> ResponsesResponse:
+async def create_response(
+    payload: ResponsesRequest, request: Request, idempotency_key: str | None = Header(default=None)
+) -> ResponsesResponse:
     if not idempotency_key or not idempotency_key.strip():
         raise HTTPException(status_code=422)
     idempotency_key = idempotency_key.strip()
@@ -183,7 +185,13 @@ async def create_response(payload: ResponsesRequest, request: Request, idempoten
     request.state.openai_request_id = openai_request_id(response)
     normalized = normalize_response(response, request.state.correlation_id)
     try:
-        await store(request.app.state.redis, key=key, request_hash_value=fingerprint, response=normalized, ttl_seconds=request.app.state.settings.idempotency_ttl_seconds)
+        await store(
+            request.app.state.redis,
+            key=key,
+            request_hash_value=fingerprint,
+            response=normalized,
+            ttl_seconds=request.app.state.settings.idempotency_ttl_seconds,
+        )
     except RedisError:
         _log_redis_failure("create")
     return normalized

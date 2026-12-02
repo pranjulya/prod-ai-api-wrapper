@@ -163,9 +163,7 @@ def test_missing_signature_is_rejected_by_the_real_sdk():
     ],
     ids=["single-body", "streamed-chunks"],
 )
-def test_oversized_webhook_body_is_rejected_before_verification(
-    monkeypatch, captured_events, content
-):
+def test_oversized_webhook_body_is_rejected_before_verification(monkeypatch, captured_events, content):
     redis = FakeRedis()
     openai = FakeOpenAI(event=event(event_type="batch.completed"))
     install(monkeypatch, redis, openai)

@@ -97,6 +97,8 @@ def test_concurrent_requests_share_one_counter(monkeypatch):
 
     with TestClient(app_with_test_route()) as client:
         with ThreadPoolExecutor(max_workers=2) as executor:
-            statuses = list(executor.map(lambda _: client.get("/test-route", headers=auth_headers()).status_code, range(2)))
+            statuses = list(
+                executor.map(lambda _: client.get("/test-route", headers=auth_headers()).status_code, range(2))
+            )
 
     assert sorted(statuses) == [200, 429]

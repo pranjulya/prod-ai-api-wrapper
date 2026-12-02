@@ -38,6 +38,8 @@ EVENT_STATUSES = {
     "response.cancelled": JobStatus.CANCELLED,
     "response.incomplete": JobStatus.INCOMPLETE,
 }
+
+
 async def _release_safely(redis, event_id: str, owner_token: str) -> None:
     try:
         await release_event(redis, event_id, owner_token)

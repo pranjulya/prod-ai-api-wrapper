@@ -94,9 +94,12 @@ def test_retries_provider_5xx():
             raise _error(APIStatusError, response=response)
         return 42
 
-    assert asyncio.run(
-        retry_async(operation, operation_name="create", sleep=lambda _: asyncio.sleep(0), random_value=lambda: 0)
-    ) == 42
+    assert (
+        asyncio.run(
+            retry_async(operation, operation_name="create", sleep=lambda _: asyncio.sleep(0), random_value=lambda: 0)
+        )
+        == 42
+    )
 
 
 def test_honors_retry_after_header():
@@ -159,7 +162,9 @@ def test_logs_failure_category_and_diagnostic_request_id(captured_events, error,
     assert failed["operation"] == "create"
     assert failed["retry_count"] == 0
     assert failed["error_category"] == expected_category
-    assert failed.get("openai_request_id") == getattr(getattr(error, "response", None), "headers", {}).get("x-request-id")
+    assert failed.get("openai_request_id") == getattr(getattr(error, "response", None), "headers", {}).get(
+        "x-request-id"
+    )
     assert str(error) not in json.dumps(captured_events)
 
 

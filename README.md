@@ -122,6 +122,19 @@ In enterprise environments, allowing downstream microservices or frontend applic
 
 ## 🚀 Quick Start
 
+### Prerequisites
+
+| You need | Why | How |
+| :--- | :--- | :--- |
+| **Redis 7** on `localhost:6379` | Rate limits, idempotency and job state live in Redis; without it every authenticated call returns `503 redis_unavailable` | `docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine` (Docker Compose starts it for you) |
+| **An OpenAI API key** (paid) | `POST /v1/responses` and `POST /v1/responses/background` call OpenAI and are **billable**; read [Cost Safety](#cost-safety) first | Create one at <https://platform.openai.com/api-keys>, ideally in a dedicated project with a budget limit |
+| **Python 3.12+** and [uv](https://github.com/astral-sh/uv) (or `pip`) | Only for Option 2 and the test suite | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+
+Which keys in `.env` are which:
+
+* **External, you must replace:** `OPENAI_API_KEY` (your OpenAI key) and `OPENAI_WEBHOOK_SECRET` (the `whsec_...` signing secret of an OpenAI webhook endpoint; any non-placeholder string is fine if you are not receiving webhooks locally). The server refuses to start while either still begins with `replace-with-`.
+* **Local, works as-is:** `WRAPPER_API_KEY=local-dev-wrapper-key` is the bearer token *your* clients send to this wrapper. It is not an OpenAI key. The curl examples below and `scripts/smoke_test.py` use it by default. Change it to a long random value (`openssl rand -hex 32`) before exposing the service beyond your machine.
+
 ### Option 1: Docker Compose (Recommended)
 
 Start the API Gateway and Redis 7 with a single command:
@@ -133,7 +146,7 @@ cd prod-ai-api-wrapper
 
 # 2. Configure environment variables
 cp .env.example .env
-# Edit .env with your secrets (OPENAI_API_KEY, WRAPPER_API_KEY, etc.)
+# Edit .env and set OPENAI_API_KEY and OPENAI_WEBHOOK_SECRET (see Prerequisites)
 
 # 3. Launch multi-container stack
 docker compose up --build
@@ -151,16 +164,43 @@ The gateway will be live on `http://localhost:8000`.
 # 1. Start Redis (bound to localhost — Redis 7 has no auth by default)
 docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine
 
-# 2. Setup Virtual Environment
-python3.12 -m venv .venv
+# 2. Configure environment variables
+cp .env.example .env
+# Edit .env and set OPENAI_API_KEY and OPENAI_WEBHOOK_SECRET (see Prerequisites)
+
+# 3. Setup Virtual Environment (python3 must be 3.12 or newer)
+python3 -m venv .venv
 source .venv/bin/activate
 
-# 3. Install dependencies
+# 4. Install dependencies
 pip install -e ".[dev]"
 
-# 4. Run development server
+# 5. Run development server
 uvicorn app.main:app --env-file .env --reload --port 8000
 ```
+
+With uv instead: `uv sync --all-extras` then `make run`.
+
+If startup fails, the server logs a `startup_failed` JSON line whose `config_error` field names the setting to fix, for example `OPENAI_API_KEY is required` or `WRAPPER_API_KEY still has its .env.example placeholder value`.
+
+### Verify it works
+
+```bash
+# Liveness and Redis readiness (no auth, free)
+curl http://localhost:8000/health/ready
+# -> {"status":"ready"}   (503 redis_unavailable means Redis is not reachable)
+
+# One small, billable request through the wrapper
+curl -X POST http://localhost:8000/v1/responses \
+  -H "Authorization: Bearer local-dev-wrapper-key" \
+  -H "Idempotency-Key: first-run-001" \
+  -H "Content-Type: application/json" \
+  -d '{"input": "Say OK.", "max_output_tokens": 300}'
+```
+
+Interactive API docs are served without auth at <http://localhost:8000/docs> (Swagger UI) and <http://localhost:8000/redoc>.
+
+The test suite needs **no OpenAI key and no Redis**: `uv run pytest` (or `pytest` inside the venv).
 
 ---
 
@@ -173,7 +213,7 @@ All authenticated routes require `Authorization: Bearer <WRAPPER_API_KEY>`.
 
 ```bash
 curl -X POST http://localhost:8000/v1/responses \
-  -H "Authorization: Bearer test-wrapper-key" \
+  -H "Authorization: Bearer local-dev-wrapper-key" \
   -H "Idempotency-Key: req-uuid-001" \
   -H "X-Correlation-ID: trace-abc-123" \
   -H "Content-Type: application/json" \
@@ -209,7 +249,7 @@ curl -X POST http://localhost:8000/v1/responses \
 
 ```bash
 curl -X POST http://localhost:8000/v1/responses/background \
-  -H "Authorization: Bearer test-wrapper-key" \
+  -H "Authorization: Bearer local-dev-wrapper-key" \
   -H "Idempotency-Key: req-bg-uuid-002" \
   -H "Content-Type: application/json" \
   -d '{
@@ -241,7 +281,7 @@ client responses do not observe, and the provider response ID is never exposed.
 
 ```bash
 curl -X GET http://localhost:8000/v1/responses/job_9542a3f5-4844-4ea1-bda6-bcf7a92da2ed \
-  -H "Authorization: Bearer test-wrapper-key"
+  -H "Authorization: Bearer local-dev-wrapper-key"
 ```
 
 * Returns **`202 Accepted`** while job is `pending` or `in_progress`.
@@ -282,7 +322,7 @@ Receives cryptographically signed terminal lifecycle events from OpenAI:
 | **Concurrent In-Flight Key** | Same key submitted while original execution is running | `409 Conflict` |
 | **OpenAI Upstream Outage / 5xx** | Bounded retries with exponential backoff & jitter; maps to safe wrapper error | `503 Service Unavailable` |
 | **OpenAI Upstream Timeout** | Exceeds timeout budget; cleans up in-progress idempotency locks | `504 Gateway Timeout` |
-| **Redis Outage** | Handled gracefully without crashing process; readiness probe turns red | `503 Service Unavailable` |
+| **Redis Outage** | Handled gracefully without crashing process; readiness probe turns red; error code `redis_unavailable` (distinct from OpenAI's `upstream_unavailable`) | `503 Service Unavailable` |
 | **Forged Webhook** | Invalid HMAC signature rejected before parsing or DB lookup | `401 Unauthorized` |
 | **Duplicate Webhook Delivery** | Processed atomically once via Lua script; redundant events return `200` | `200 OK` |
 
@@ -290,7 +330,7 @@ Receives cryptographically signed terminal lifecycle events from OpenAI:
 
 ## ⚙️ Configuration Reference
 
-All settings are configured via environment variables and strictly validated at application startup:
+All settings are configured via environment variables and strictly validated at application startup. Secrets that still start with the `.env.example` placeholder prefix `replace-with-` are rejected:
 
 | Variable | Type | Default | Description |
 | :--- | :---: | :---: | :--- |
@@ -320,8 +360,9 @@ pytest
 # Run tests with coverage and verbose output
 pytest -v --tb=short
 
-# Run smoke test script against running instance
-./scripts/smoke_test.py --url http://localhost:8000 --key test-wrapper-key
+# Run smoke test script against running instance (uses WRAPPER_API_KEY or the .env.example key;
+# exits non-zero if any check fails)
+uv run python scripts/smoke_test.py --url http://localhost:8000
 ```
 
 ### Cost Safety
@@ -375,7 +416,7 @@ All Makefile targets invoke [`uv`](https://github.com/astral-sh/uv). Install `uv
 make help         # View all available developer commands
 make install      # Sync dependencies with uv
 make test         # Execute test suite
-make lint         # Run ruff code linter
+make lint         # Run ruff linter and format check (app, tests, scripts)
 make format       # Auto-format codebase with ruff
 make run          # Start local API with live reloading
 make docker-up    # Build & launch container stack

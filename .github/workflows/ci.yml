@@ -46,6 +46,10 @@ jobs:
         run: |
           uv run ruff check app tests scripts
 
+      - name: Check Ruff Formatting
+        run: |
+          uv run ruff format --check app tests scripts
+
       - name: Run Test Suite
         env:
           OPENAI_API_KEY: ci-openai-key

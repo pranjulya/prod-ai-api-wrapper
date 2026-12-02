@@ -7,7 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, RateLimitError
 from redis.exceptions import RedisError
 
-from app.errors import IdempotencyConflictError, JobNotFoundError, UnsupportedModelError
+from app.errors import IdempotencyConflictError, JobNotFoundError, RedisUnavailableError, UnsupportedModelError
 from app.logging import log_event
 from app.schemas.jobs import BackgroundJobError, BackgroundJobResponse, JobRecord, JobStatus
 from app.schemas.responses import ResponsesRequest, ResponsesResponse
@@ -170,7 +170,7 @@ async def create_response(
         )
     except RedisError:
         _log_redis_failure("create")
-        raise HTTPException(status_code=503) from None
+        raise RedisUnavailableError() from None
     except APITimeoutError:
         raise HTTPException(status_code=504) from None
     except (APIConnectionError, AuthenticationError, RateLimitError):
@@ -258,7 +258,7 @@ async def create_background_response(
     except RedisError:
         await _release_background(request.app.state.redis, key, job_id)
         _log_redis_failure("background_create")
-        raise HTTPException(status_code=503) from None
+        raise RedisUnavailableError() from None
     except APITimeoutError:
         raise HTTPException(status_code=504) from None
     except (APIConnectionError, AuthenticationError, RateLimitError):
@@ -308,6 +308,6 @@ async def get_background_response(job_id: str, request: Request, response: Respo
             raise JobNotFoundError()
         record = await _reconcile_background_job(record, request)
     except RedisError:
-        raise HTTPException(status_code=503) from None
+        raise RedisUnavailableError() from None
     response.status_code = 202 if record.status in {JobStatus.PENDING, JobStatus.IN_PROGRESS} else 200
     return BackgroundJobResponse.model_validate(record, from_attributes=True)

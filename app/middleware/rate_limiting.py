@@ -1,10 +1,9 @@
 import logging
 
-from fastapi import HTTPException
 from redis.exceptions import RedisError
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.errors import error_response
+from app.errors import REDIS_UNAVAILABLE_CODE, REDIS_UNAVAILABLE_MESSAGE, error_response
 from app.logging import log_event
 from app.services.rate_limit import check_rate_limit
 
@@ -36,7 +35,12 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 error_category="redis",
             )
-            raise HTTPException(status_code=503, detail="Redis unavailable") from None
+            return error_response(
+                503,
+                REDIS_UNAVAILABLE_CODE,
+                REDIS_UNAVAILABLE_MESSAGE,
+                request.state.correlation_id,
+            )
         if not result.allowed:
             log_event(
                 logger,

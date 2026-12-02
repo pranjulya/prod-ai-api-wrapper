@@ -12,7 +12,7 @@ from openai import (
 )
 from redis.exceptions import RedisError
 
-from app.errors import error_response
+from app.errors import RedisUnavailableError, error_response
 from app.logging import log_event
 from app.schemas.jobs import JobStatus
 from app.services.job_reconciliation import TERMINAL_STATUSES, apply_job_transition
@@ -176,7 +176,7 @@ async def receive_openai_webhook(request: Request):
         )
         if claimed:
             await _release_safely(redis, event.id, owner_token)
-        raise HTTPException(status_code=503) from None
+        raise RedisUnavailableError() from None
     except APITimeoutError:
         if claimed:
             await _release_safely(redis, event.id, owner_token)

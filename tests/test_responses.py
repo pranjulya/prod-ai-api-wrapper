@@ -187,7 +187,8 @@ def test_response_redis_failure_logs_request_failed(fake_openai, monkeypatch, ca
 
     failed = event(captured_events, "request_failed")[-1]
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     assert failed["status_code"] == 503
     assert failed["error_category"] == "redis"
     assert failed["operation"] == "create"

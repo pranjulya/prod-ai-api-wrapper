@@ -374,7 +374,8 @@ def test_redis_failure_returns_retryable_503(monkeypatch, captured_events):
         response = send(client)
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     failed = [record for record in captured_events if record["event"] == "request_failed"][-1]
     assert failed["operation"] == "webhook"
     assert failed["status_code"] == 503

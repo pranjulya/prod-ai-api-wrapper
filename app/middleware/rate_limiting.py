@@ -5,9 +5,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.errors import REDIS_UNAVAILABLE_CODE, REDIS_UNAVAILABLE_MESSAGE, error_response
 from app.logging import log_event
+from app.middleware.authentication import DOCS_PATHS
 from app.services.rate_limit import check_rate_limit
 
-EXEMPT_PATHS = {"/health/live", "/health/ready", "/webhooks/openai"}
+EXEMPT_PATHS = {"/health/live", "/health/ready", "/webhooks/openai", *DOCS_PATHS}
 logger = logging.getLogger(__name__)
 
 

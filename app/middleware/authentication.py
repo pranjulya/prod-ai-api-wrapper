@@ -9,7 +9,8 @@ from app.logging import log_event
 logger = logging.getLogger(__name__)
 
 
-EXEMPT_PATHS = {"/webhooks/openai", "/health/live", "/health/ready"}
+DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
+EXEMPT_PATHS = {"/webhooks/openai", "/health/live", "/health/ready", *DOCS_PATHS}
 
 
 def _normalized_path(path: str) -> str:

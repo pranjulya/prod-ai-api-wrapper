@@ -10,7 +10,10 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      # Loopback only: .env.example ships a well-known WRAPPER_API_KEY, so publishing on every
+      # interface would let anyone on the network spend your OpenAI key. To expose the API,
+      # set a strong WRAPPER_API_KEY first, then change this to "8000:8000".
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env
     environment:

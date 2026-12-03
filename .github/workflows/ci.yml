@@ -38,17 +38,13 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
+      # CI runs the same make targets the README tells students to run,
+      # so a broken Makefile fails here instead of on a fresh clone.
       - name: Install dependencies
-        run: |
-          uv sync --all-extras --dev
+        run: make install
 
-      - name: Run Ruff Linter
-        run: |
-          uv run ruff check app tests scripts
-
-      - name: Check Ruff Formatting
-        run: |
-          uv run ruff format --check app tests scripts
+      - name: Lint and format check
+        run: make lint
 
       - name: Run Test Suite
         env:
@@ -57,8 +53,7 @@ jobs:
           WRAPPER_API_KEY: ci-wrapper-key
           REDIS_URL: redis://localhost:6379/0
           OPENAI_ALLOWED_MODELS: gpt-5-mini,gpt-4o
-        run: |
-          uv run pytest -v --tb=short
+        run: make test
 
   docker-build:
     name: Docker Build Verification

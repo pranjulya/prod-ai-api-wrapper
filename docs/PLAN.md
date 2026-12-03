@@ -93,6 +93,20 @@ At startup, reject or warn about combinations that produce confusing behaviour:
 - `RATE_LIMIT_REQUESTS < 6` while running the smoke script (warn only).
 - `OPENAI_TIMEOUT_SECONDS` so large that the idempotency claim (`3 × timeout + 20` s) becomes impractical.
 
+## Known issues that need a design decision
+
+These problems were confirmed during the review, either reproduced or traced in the code, but each needs a decision before a fix. Items fixed outright have their own pull requests and are not listed here.
+
+| # | Issue | Evidence | Options |
+| :-: | :--- | :--- | :--- |
+| K1 | **Background job stuck in `pending`.** OpenAI accepted the job, but Redis failed while saving its response ID. The client gets `202 in_progress`, every poll then returns `202 pending` until `JOB_TTL_SECONDS` (24 h), and webhooks cannot match it. | Reproduced: make the pipeline write in `update_job_with_response_id` fail, then poll. Polling never calls `retrieve`. | Retry the write with a short backoff before replying. Return the provider ID inside the idempotency record so a replay can repair the job. Or answer `503` and accept that the provider job is orphaned. |
+| K2 | **Background timeout leaves a hidden job row.** After `504`, the `pending` job row stays for 24 h and the client never learns its ID. The idempotency claim is kept on purpose. | Reading `create_background_response`: the `APITimeoutError` branch does not call `_release_background`. | Mark the row `failed` with `upstream_timeout`, or return the job ID in the `504` body so the client can poll it. |
+| K3 | **Smoke script gives up before the server does.** The client timeout is 30 s, but the server can spend up to 3 × 30 s + backoff on one call. | `scripts/smoke_test.py` uses `httpx` with a 30 s timeout. Defaults are in `app/config.py` and `app/services/retry.py`. | Derive the client timeout from `OPENAI_TIMEOUT_SECONDS` (for example `3 × timeout + 15`). Or cap the server's total retry time at one deadline. |
+| K4 | **Redis timeouts rely on the library default.** `create_redis()` sets no `socket_timeout`. With redis-py 8.x (locked today) a stalled Redis fails after 5 s, which I measured against a server that accepts and never answers. `pyproject.toml` allows `redis>=5`, where the default is no timeout at all. | Live test on the review machine. | Set explicit `socket_connect_timeout` and `socket_timeout` (configurable), or raise the floor to `redis>=8`. |
+| K5 | **False `409 idempotency_key_reused`.** If a claim expires between the failed `SET NX` and the `GET`, `claim()` returns `EXISTING` with no record, which is reported as key reuse. | Reading `app/services/idempotency.py` (narrow race). | Retry the `SET NX` once when the `GET` returns nothing. |
+| K6 | **Lua scripts are not tested against real Redis.** The suite uses `FakeRedis`, which re-implements the scripts in Python. CI starts a Redis 7 service that no test uses. | I ran every script (`claim_event`, `finalize_event`, `write_reconciled_job`, rate limit, idempotency) against Redis 8.0.2 by hand and all behaved correctly, but nothing keeps them correct. | Add a small `-m redis` integration test module that runs in CI against the existing service. |
+| K7 | **Jobs are not scoped to a caller.** Any holder of the wrapper key can poll any job ID. That is fine with one key, but it becomes a data leak once item 5 (per-client keys) lands. | Design review. | Store `client_id` on the job and return `404` to other callers. Build it together with item 5. |
+
 ---
 
 ## Housekeeping (no behaviour change)
@@ -104,4 +118,4 @@ At startup, reject or warn about combinations that produce confusing behaviour:
 
 ## Suggested order
 
-1 → 2 → 3 → 4 first: small, high-value changes that each fit one pull request. Then 5 → 6 → 7 as a "multi-tenant gateway" set. Then 8 → 9 as an "operate it in production" set. 10 can come at any time.
+Decide K1 to K3 first, because they affect what students see on a normal run. Then do 1 → 2 → 3 → 4: small, high-value changes that each fit one pull request. Then 5 → 6 → 7 as a "multi-tenant gateway" set. Then 8 → 9 as an "operate it in production" set. 10 can come at any time.

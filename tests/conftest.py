@@ -2,9 +2,19 @@ import json
 import logging
 import threading
 
+import httpx
 import pytest
 
 from app.logging import JsonFormatter
+
+
+def openai_request() -> httpx.Request:
+    # The OpenAI SDK's error constructors read request.headers, so tests must pass a real request.
+    return httpx.Request("POST", "https://api.openai.com/v1/responses")
+
+
+def openai_response(status_code: int, headers=None) -> httpx.Response:
+    return httpx.Response(status_code, headers=headers, request=openai_request())
 
 
 class FakePipeline:

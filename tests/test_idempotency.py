@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from conftest import openai_request
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -67,7 +68,7 @@ def test_timeout_keeps_claim_so_retry_does_not_call_provider_again(monkeypatch):
 
         async def create(self, **kwargs):
             self.calls += 1
-            raise APITimeoutError(request=None)
+            raise APITimeoutError(request=openai_request())
 
     class FakeTimeoutOpenAI:
         def __init__(self):

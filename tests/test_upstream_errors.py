@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+from conftest import openai_request, openai_response
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, RateLimitError
 
@@ -10,8 +11,8 @@ from app.services.retry import retry_async
 
 def provider_error(kind, status_code=None):
     if kind in (APIConnectionError, APITimeoutError):
-        return kind(request=None)
-    response = SimpleNamespace(status_code=status_code, headers={}, request=None)
+        return kind(request=openai_request())
+    response = openai_response(status_code)
     return kind(message="provider secret: prompt", response=response, body={"error": "secret"})
 
 

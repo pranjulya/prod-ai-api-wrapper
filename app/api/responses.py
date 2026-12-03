@@ -235,6 +235,7 @@ async def create_background_response(
         correlation_id=request.state.correlation_id,
     )
 
+    owns_claim = False
     try:
         result = await claim(
             request.app.state.redis,
@@ -243,6 +244,7 @@ async def create_background_response(
             correlation_id=request.state.correlation_id,
             ttl_seconds=processing_ttl(settings.openai_timeout_seconds),
         )
+        owns_claim = result.status is ClaimStatus.CLAIMED
         if result.status is ClaimStatus.EXISTING:
             if result.record is None or result.record.request_hash != fingerprint:
                 raise IdempotencyConflictError("idempotency_key_reused")
@@ -264,7 +266,11 @@ async def create_background_response(
             operation_name="background_create",
         )
     except RedisError:
-        await _release_background(request.app.state.redis, key, job_id)
+        # Only release a claim this request created. If SET NX lost (another request owns the key, or a
+        # completed replay is stored) and the follow-up read failed, deleting the key would let the next
+        # retry start a second billable job.
+        if owns_claim:
+            await _release_background(request.app.state.redis, key, job_id)
         _log_redis_failure("background_create")
         raise RedisUnavailableError() from None
     except APITimeoutError:

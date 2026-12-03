@@ -184,3 +184,32 @@ def test_background_idempotency_store_failure_preserves_job_and_does_not_call_pr
     assert len(openai.responses.calls) == 1
     assert jobs_service.job_key(first.json()["id"]) in redis.values
     assert jobs_service.response_job_key("resp_background") in redis.values
+
+
+class IdempotencyReadFailsOnce(FakeRedis):
+    fail_next_idempotency_read = False
+
+    async def get(self, key):
+        if self.fail_next_idempotency_read and key.startswith("wrapper:idempotency:"):
+            self.fail_next_idempotency_read = False
+            raise ConnectionError("transient read failure")
+        return await super().get(key)
+
+
+def test_redis_read_failure_on_replay_keeps_the_stored_job(monkeypatch):
+    openai = FakeOpenAI()
+    redis = IdempotencyReadFailsOnce()
+    monkeypatch.setattr("app.main.create_openai_client", lambda settings: openai)
+    monkeypatch.setattr("app.main.create_redis", lambda url: redis)
+    with TestClient(create_app()) as client:
+        first = client.post("/v1/responses/background", headers=headers("blip-key"), json={"input": "Hi"})
+        redis.fail_next_idempotency_read = True
+        blip = client.post("/v1/responses/background", headers=headers("blip-key"), json={"input": "Hi"})
+        retry = client.post("/v1/responses/background", headers=headers("blip-key"), json={"input": "Hi"})
+
+    assert first.status_code == 202
+    assert blip.status_code == 503
+    assert blip.json()["error"]["code"] == "redis_unavailable"
+    assert retry.status_code == 202
+    assert retry.json()["id"] == first.json()["id"]
+    assert len(openai.responses.calls) == 1

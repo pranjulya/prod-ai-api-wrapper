@@ -43,5 +43,6 @@ def test_readiness_fails_but_liveness_stays_live(monkeypatch):
         live = client.get("/health/live", headers=auth_headers())
 
     assert ready.status_code == 503
-    assert ready.json()["error"]["code"] == "upstream_unavailable"
+    assert ready.json()["error"]["code"] == "redis_unavailable"
+    assert ready.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     assert live.status_code == 200

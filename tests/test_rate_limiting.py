@@ -76,7 +76,7 @@ def test_rejected_request_has_retry_after_and_stable_error(monkeypatch, captured
     assert rejected["error_category"] == "rate_limit"
 
 
-def test_redis_failure_returns_upstream_unavailable(monkeypatch, captured_events):
+def test_redis_failure_returns_redis_unavailable(monkeypatch, captured_events):
     fake = FakeRedis(redis.exceptions.ConnectionError("offline"))
     monkeypatch.setattr("app.main.create_redis", lambda url: fake)
 
@@ -85,7 +85,8 @@ def test_redis_failure_returns_upstream_unavailable(monkeypatch, captured_events
 
     failed = event(captured_events, "request_failed")[-1]
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     assert failed["status_code"] == 503
     assert failed["error_category"] == "redis"
 
@@ -97,6 +98,8 @@ def test_concurrent_requests_share_one_counter(monkeypatch):
 
     with TestClient(app_with_test_route()) as client:
         with ThreadPoolExecutor(max_workers=2) as executor:
-            statuses = list(executor.map(lambda _: client.get("/test-route", headers=auth_headers()).status_code, range(2)))
+            statuses = list(
+                executor.map(lambda _: client.get("/test-route", headers=auth_headers()).status_code, range(2))
+            )
 
     assert sorted(statuses) == [200, 429]

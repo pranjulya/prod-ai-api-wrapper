@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 LOG_LEVELS = frozenset({"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"})
+PLACEHOLDER_PREFIX = "replace-with-"
 
 
 class ConfigError(ValueError):
@@ -31,9 +32,9 @@ def load_settings() -> Settings:
     if default_model not in allowed_models:
         raise ConfigError("OPENAI_DEFAULT_MODEL must be in OPENAI_ALLOWED_MODELS")
     return Settings(
-        openai_api_key=_required("OPENAI_API_KEY"),
-        openai_webhook_secret=_required("OPENAI_WEBHOOK_SECRET"),
-        wrapper_api_key=_required("WRAPPER_API_KEY"),
+        openai_api_key=_secret("OPENAI_API_KEY"),
+        openai_webhook_secret=_secret("OPENAI_WEBHOOK_SECRET"),
+        wrapper_api_key=_secret("WRAPPER_API_KEY"),
         redis_url=_redis_url(_required("REDIS_URL")),
         allowed_models=allowed_models,
         default_model=default_model,
@@ -50,6 +51,13 @@ def _required(name: str) -> str:
     value = os.getenv(name, "").strip()
     if not value:
         raise ConfigError(f"{name} is required")
+    return value
+
+
+def _secret(name: str) -> str:
+    value = _required(name)
+    if value.lower().startswith(PLACEHOLDER_PREFIX):
+        raise ConfigError(f"{name} still has its .env.example placeholder value; replace it with a real value")
     return value
 
 

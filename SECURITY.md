@@ -4,9 +4,9 @@
 
 Security is a core design pillar of this production API wrapper. If you believe you have found a security vulnerability, please do **not** open a public issue.
 
-Instead, please report security vulnerabilities responsibly by emailing the maintainer or opening a private GitHub Security Advisory.
+Instead, please report security vulnerabilities privately through a GitHub Security Advisory (see below).
 
-> **Note:** Private vulnerability reporting on this GitHub repository is proposed to be enabled in a later settings pass (Stage C). Until then, email the maintainer. Do not open a public issue for security reports.
+> **Note:** Private vulnerability reporting is enabled on this repository. Use the **Report a vulnerability** button under the repository's [Security tab](https://github.com/pranjulya/prod-ai-api-wrapper/security/advisories/new). Do not open a public issue for security reports.
 
 Please include:
 - A description of the vulnerability.

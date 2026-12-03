@@ -1,5 +1,7 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from redis.exceptions import RedisError
+
+from app.errors import RedisUnavailableError
 
 router = APIRouter()
 
@@ -14,5 +16,5 @@ async def ready(request: Request) -> dict[str, str]:
     try:
         await request.app.state.redis.ping()
     except RedisError:
-        raise HTTPException(status_code=503, detail="Redis unavailable") from None
+        raise RedisUnavailableError() from None
     return {"status": "ready"}

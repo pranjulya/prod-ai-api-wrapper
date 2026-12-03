@@ -61,14 +61,17 @@ def test_stale_owner_cannot_release_mark_or_finalize_new_claim():
 
     assert asyncio.run(release_event(redis, "evt_retry", "owner-a")) is False
     assert asyncio.run(mark_processed(redis, "evt_retry", "owner-a")) is False
-    assert asyncio.run(
-        finalize_event(
-            redis,
-            "evt_retry",
-            "owner-a",
-            active.model_copy(update={"status": JobStatus.FAILED}),
+    assert (
+        asyncio.run(
+            finalize_event(
+                redis,
+                "evt_retry",
+                "owner-a",
+                active.model_copy(update={"status": JobStatus.FAILED}),
+            )
         )
-    ) is FinalizationResult.STALE
+        is FinalizationResult.STALE
+    )
 
     assert redis.values[event_key("evt_retry")] == "processing:owner-b"
     assert JobRecord.model_validate_json(redis.values[job_key(active.id)]).status is JobStatus.IN_PROGRESS
@@ -81,10 +84,7 @@ def test_finalization_updates_job_and_event_atomically():
     redis.values[job_key(active.id)] = active.model_dump_json()
     redis.values[event_key("evt_done")] = "processing:owner-a"
 
-    assert (
-        asyncio.run(finalize_event(redis, "evt_done", "owner-a", completed))
-        is FinalizationResult.UPDATED
-    )
+    assert asyncio.run(finalize_event(redis, "evt_done", "owner-a", completed)) is FinalizationResult.UPDATED
 
     assert redis.values[event_key("evt_done")] == "processed"
     assert redis.expirations[event_key("evt_done")] == PROCESSED_EVENT_TTL_SECONDS
@@ -98,22 +98,28 @@ def test_first_terminal_finalization_wins_across_different_events():
     redis.values[event_key("evt_failed")] = "processing:owner-a"
     redis.values[event_key("evt_completed")] = "processing:owner-b"
 
-    assert asyncio.run(
-        finalize_event(
-            redis,
-            "evt_failed",
-            "owner-a",
-            active.model_copy(update={"status": JobStatus.FAILED}),
+    assert (
+        asyncio.run(
+            finalize_event(
+                redis,
+                "evt_failed",
+                "owner-a",
+                active.model_copy(update={"status": JobStatus.FAILED}),
+            )
         )
-    ) is FinalizationResult.UPDATED
-    assert asyncio.run(
-        finalize_event(
-            redis,
-            "evt_completed",
-            "owner-b",
-            active.model_copy(update={"status": JobStatus.COMPLETED, "output_text": "late"}),
+        is FinalizationResult.UPDATED
+    )
+    assert (
+        asyncio.run(
+            finalize_event(
+                redis,
+                "evt_completed",
+                "owner-b",
+                active.model_copy(update={"status": JobStatus.COMPLETED, "output_text": "late"}),
+            )
         )
-    ) is FinalizationResult.ALREADY_TERMINAL
+        is FinalizationResult.ALREADY_TERMINAL
+    )
 
     stored = JobRecord.model_validate_json(redis.values[job_key(active.id)])
     assert stored.status is JobStatus.FAILED
@@ -139,8 +145,7 @@ def test_poll_and_webhook_finalizers_keep_first_terminal_state():
             expected = JobStatus.FAILED
         else:
             assert (
-                asyncio.run(finalize_event(redis, "evt-race", "webhook-owner", webhook))
-                is FinalizationResult.UPDATED
+                asyncio.run(finalize_event(redis, "evt-race", "webhook-owner", webhook)) is FinalizationResult.UPDATED
             )
             assert asyncio.run(write_reconciled_job(redis, polled)) is JobWriteResult.ALREADY_TERMINAL
             expected = JobStatus.COMPLETED

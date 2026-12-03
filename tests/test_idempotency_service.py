@@ -23,7 +23,9 @@ class FakeRedis:
 
 
 def test_hash_and_key_are_deterministic_and_namespaced():
-    assert request_hash({"input": "hi", "metadata": {"a": "b"}}, "gpt-5-mini") == request_hash({"metadata": {"a": "b"}, "input": "hi"}, "gpt-5-mini")
+    assert request_hash({"input": "hi", "metadata": {"a": "b"}}, "gpt-5-mini") == request_hash(
+        {"metadata": {"a": "b"}, "input": "hi"}, "gpt-5-mini"
+    )
     assert redis_key("client-key").startswith("wrapper:idempotency:")
     assert "client-key" not in redis_key("client-key")
 

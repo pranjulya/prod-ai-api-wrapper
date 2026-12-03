@@ -151,7 +151,8 @@ Every error uses this shape:
 | `422` | `validation_error` | A field fails type, presence, or size validation. |
 | `429` | `rate_limit_exceeded` | The wrapper rate limit was exceeded. |
 | `500` | `internal_error` | An unexpected wrapper error occurred. |
-| `503` | `upstream_unavailable` | Redis or OpenAI cannot serve the request. |
+| `503` | `upstream_unavailable` | OpenAI cannot serve the request (outage, connection failure, rate limit, or rejected credentials). |
+| `503` | `redis_unavailable` | Redis is unreachable. The message is "Redis is unavailable. Check REDIS_URL and that Redis is running." |
 | `504` | `upstream_timeout` | OpenAI did not respond before the configured timeout. |
 
 Error messages never contain API keys, authorization headers, webhook secrets, raw upstream exceptions, prompts, or model output.

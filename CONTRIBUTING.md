@@ -42,8 +42,8 @@ Before submitting a Pull Request, ensure:
 
 1. **Linting & Formatting:**
    ```bash
-   uv run ruff check app tests
-   uv run ruff format --check app tests
+   uv run ruff check app tests scripts
+   uv run ruff format --check app tests scripts
    ```
 
 2. **Automated Tests:**

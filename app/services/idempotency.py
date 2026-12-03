@@ -26,7 +26,9 @@ class ClaimResult:
 
 def request_hash(payload: Any, effective_model: str) -> str:
     value = payload.model_dump(mode="json") if hasattr(payload, "model_dump") else payload
-    encoded = json.dumps({"model": effective_model, "request": value}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    encoded = json.dumps(
+        {"model": effective_model, "request": value}, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
@@ -48,7 +50,16 @@ def _decode(value: str | bytes | None) -> IdempotencyRecord | None:
 
 
 def _encode(record: IdempotencyRecord) -> str:
-    return json.dumps({"request_hash": record.request_hash, "state": record.state, "correlation_id": record.correlation_id, "response": record.response}, separators=(",", ":"), ensure_ascii=True)
+    return json.dumps(
+        {
+            "request_hash": record.request_hash,
+            "state": record.state,
+            "correlation_id": record.correlation_id,
+            "response": record.response,
+        },
+        separators=(",", ":"),
+        ensure_ascii=True,
+    )
 
 
 async def get(redis, key: str) -> IdempotencyRecord | None:

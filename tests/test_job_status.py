@@ -238,7 +238,8 @@ def test_redis_failure_returns_503(monkeypatch):
     with TestClient(create_app()) as client:
         response = client.get(f"/v1/responses/{JOB_ID}", headers=headers())
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
 
 
 def test_status_requires_authentication():
@@ -307,7 +308,8 @@ def test_reconciliation_redis_failure_returns_503(monkeypatch):
     with TestClient(create_app()) as client:
         response = client.get(f"/v1/responses/{JOB_ID}", headers=headers())
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
 
 
 def test_poll_reconciliation_logs_exclude_sensitive_values(monkeypatch, captured_events):

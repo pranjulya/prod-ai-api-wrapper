@@ -9,7 +9,8 @@ from app.logging import log_event
 logger = logging.getLogger(__name__)
 
 
-EXEMPT_PATHS = {"/webhooks/openai", "/health/live", "/health/ready"}
+DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
+EXEMPT_PATHS = {"/webhooks/openai", "/health/live", "/health/ready", *DOCS_PATHS}
 
 
 def _normalized_path(path: str) -> str:
@@ -21,8 +22,11 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
         if _normalized_path(request.url.path) in EXEMPT_PATHS:
             return await call_next(request)
         scheme, _, credential = request.headers.get("Authorization", "").partition(" ")
-        if scheme != "Bearer" or not credential or not credential.isascii() or not hmac.compare_digest(
-            credential, request.app.state.settings.wrapper_api_key
+        if (
+            scheme != "Bearer"
+            or not credential
+            or not credential.isascii()
+            or not hmac.compare_digest(credential, request.app.state.settings.wrapper_api_key)
         ):
             log_event(
                 logger,

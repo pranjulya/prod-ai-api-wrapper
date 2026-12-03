@@ -74,8 +74,16 @@ def test_background_creation_and_replay(monkeypatch, captured_events):
     monkeypatch.setattr("app.main.create_openai_client", lambda settings: openai)
     monkeypatch.setattr("app.main.create_redis", lambda url: redis)
     with TestClient(create_app()) as client:
-        first = client.post("/v1/responses/background", headers=headers("background-key-sentinel-task-3"), json={"input": "prompt-sentinel-task-3"})
-        second = client.post("/v1/responses/background", headers=headers("background-key-sentinel-task-3"), json={"input": "prompt-sentinel-task-3"})
+        first = client.post(
+            "/v1/responses/background",
+            headers=headers("background-key-sentinel-task-3"),
+            json={"input": "prompt-sentinel-task-3"},
+        )
+        second = client.post(
+            "/v1/responses/background",
+            headers=headers("background-key-sentinel-task-3"),
+            json={"input": "prompt-sentinel-task-3"},
+        )
 
     assert first.status_code == second.status_code == 202
     assert first.json() == second.json()
@@ -136,7 +144,8 @@ def test_background_redis_failure_logs_request_failed(monkeypatch, captured_even
 
     failed = event(captured_events, "request_failed")[-1]
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     assert failed["status_code"] == 503
     assert failed["error_category"] == "redis"
     assert failed["operation"] == "background_create"

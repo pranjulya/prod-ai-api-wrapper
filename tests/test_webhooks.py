@@ -163,9 +163,7 @@ def test_missing_signature_is_rejected_by_the_real_sdk():
     ],
     ids=["single-body", "streamed-chunks"],
 )
-def test_oversized_webhook_body_is_rejected_before_verification(
-    monkeypatch, captured_events, content
-):
+def test_oversized_webhook_body_is_rejected_before_verification(monkeypatch, captured_events, content):
     redis = FakeRedis()
     openai = FakeOpenAI(event=event(event_type="batch.completed"))
     install(monkeypatch, redis, openai)
@@ -376,7 +374,8 @@ def test_redis_failure_returns_retryable_503(monkeypatch, captured_events):
         response = send(client)
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert response.json()["error"]["code"] == "redis_unavailable"
+    assert response.json()["error"]["message"] == "Redis is unavailable. Check REDIS_URL and that Redis is running."
     failed = [record for record in captured_events if record["event"] == "request_failed"][-1]
     assert failed["operation"] == "webhook"
     assert failed["status_code"] == 503

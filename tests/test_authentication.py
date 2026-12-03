@@ -2,13 +2,13 @@ import json
 import uuid
 
 import pytest
+import redis
+from conftest import FakeRedis
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated"
-)
+pytestmark = pytest.mark.filterwarnings("ignore:Using `httpx` with `starlette.testclient` is deprecated")
 
 
 def event(records, name):
@@ -174,3 +174,30 @@ def test_authentication_failure_is_structured_and_redacted(captured_events):
     assert rejected["status_code"] == 401
     assert rejected["error_category"] == "authentication"
     assert "secret-auth-value" not in json.dumps(captured_events)
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_docs_do_not_require_bearer_key(path):
+    with TestClient(create_app()) as client:
+        response = client.get(path)
+
+    assert response.status_code == 200
+
+
+def test_api_docs_stay_available_when_redis_is_down(monkeypatch):
+    monkeypatch.setattr("app.main.create_redis", lambda url: FakeRedis(redis.exceptions.ConnectionError("offline")))
+
+    with TestClient(create_app()) as client:
+        docs = client.get("/docs")
+        protected = client.get(PROTECTED, headers={"Authorization": "Bearer test-wrapper-key"})
+
+    assert docs.status_code == 200
+    assert protected.status_code == 503
+    assert protected.json()["error"]["code"] == "redis_unavailable"
+
+
+def test_paths_that_only_resemble_docs_still_require_bearer_key():
+    with TestClient(create_app()) as client:
+        response = client.get("/docs-private")
+
+    assert response.status_code == 401

@@ -123,3 +123,13 @@ def test_env_example_requires_replacing_only_the_external_secrets(monkeypatch):
 
     monkeypatch.setenv("OPENAI_WEBHOOK_SECRET", "whsec-real-secret")
     assert load_settings().wrapper_api_key == example["WRAPPER_API_KEY"]
+
+
+@pytest.mark.parametrize("value", ["clé-secrète", "wrapper\tkey", "ключ"])
+def test_wrapper_key_must_be_printable_ascii(monkeypatch, value):
+    monkeypatch.setenv("WRAPPER_API_KEY", value)
+
+    with pytest.raises(ConfigError, match="WRAPPER_API_KEY must contain only printable ASCII characters") as error:
+        load_settings()
+
+    assert value not in str(error.value)

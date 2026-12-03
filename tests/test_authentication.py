@@ -6,6 +6,7 @@ import redis
 from conftest import FakeRedis
 from fastapi.testclient import TestClient
 
+from app.config import ConfigError
 from app.main import create_app
 
 pytestmark = pytest.mark.filterwarnings("ignore:Using `httpx` with `starlette.testclient` is deprecated")
@@ -201,3 +202,11 @@ def test_paths_that_only_resemble_docs_still_require_bearer_key():
         response = client.get("/docs-private")
 
     assert response.status_code == 401
+
+
+def test_non_ascii_wrapper_key_fails_at_startup_not_per_request(monkeypatch):
+    monkeypatch.setenv("WRAPPER_API_KEY", "clé-secrète")
+
+    with pytest.raises(ConfigError, match="WRAPPER_API_KEY"):
+        with TestClient(create_app()):
+            pass

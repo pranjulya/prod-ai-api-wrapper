@@ -49,6 +49,15 @@ def _request_kwargs(payload: ResponsesRequest, model: str) -> dict:
     return kwargs
 
 
+async def _release_claim(redis, idempotency_key: str) -> None:
+    # Best effort: a Redis failure during cleanup must not replace the provider error the client sees.
+    # If the delete is lost, the claim still expires after processing_ttl().
+    try:
+        await delete(redis, idempotency_key)
+    except RedisError:
+        _log_redis_failure("release_idempotency_claim")
+
+
 async def _release_background(redis, idempotency_key: str, job_id: str | None = None) -> None:
     try:
         if job_id is not None:
@@ -174,13 +183,12 @@ async def create_response(
     except APITimeoutError:
         raise HTTPException(status_code=504) from None
     except (APIConnectionError, AuthenticationError, RateLimitError):
-        await delete(request.app.state.redis, key)
+        await _release_claim(request.app.state.redis, key)
         raise HTTPException(status_code=503) from None
     except APIStatusError as error:
+        await _release_claim(request.app.state.redis, key)
         if error.status_code >= 500:
-            await delete(request.app.state.redis, key)
             raise HTTPException(status_code=503) from None
-        await delete(request.app.state.redis, key)
         raise
     request.state.openai_request_id = openai_request_id(response)
     normalized = normalize_response(response, request.state.correlation_id)

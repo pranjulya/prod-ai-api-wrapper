@@ -454,7 +454,7 @@ Internal app polls GET /v1/responses/{job_id}"""
     out.append(p("3. How to study this project", "h1"))
     out.append(
         p(
-            "Do not start in random files. Do not start with <font face='Courier'>roadmap.md</font> — "
+            "Do not start in random files. Do not start with <font face='Courier'>docs/roadmap.md</font> — "
             "that is a build plan, not a teaching order. Study <b>outside-in</b>, like a request walking "
             "through a building."
         )
@@ -497,7 +497,7 @@ Internal app polls GET /v1/responses/{job_id}"""
     out.append(p("Read", "h3"))
     out.append(
         p(
-            "<font face='Courier'>Learning/README.md</font>, <font face='Courier'>roadmap.md</font> "
+            "<font face='Courier'>Learning/README.md</font>, <font face='Courier'>docs/roadmap.md</font> "
             "sections 1–2, and the first ten answers in "
             "<font face='Courier'>Learning/questions-and-answers.md</font>."
         )

@@ -1,6 +1,6 @@
 # Learning Path
 
-Follow the roadmap in order; each phase adds one operational concern to a
+Follow the [roadmap](../docs/roadmap.md) in order; each phase adds one operational concern to a
 working service.
 
 1. **Project setup** — establish Git, Python metadata, and secret-safe local

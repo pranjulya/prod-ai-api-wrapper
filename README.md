@@ -1,431 +1,304 @@
 <div align="center">
 
-# ⚡ Production LLM API Gateway & Resilience Wrapper
+# Production AI API Wrapper
 
-**Enterprise-grade FastAPI proxy and resilience ingress layer for the OpenAI Responses API**
+**A small FastAPI gateway that puts authentication, rate limits, idempotency, retries, background jobs and signed webhooks in front of the OpenAI Responses API.**
 
-[![CI](https://github.com/pranjulya/prod-ai-api-wrapper/actions/workflows/ci.yml/badge.svg)](https://github.com/pranjulya/prod-ai-api-wrapper/actions)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Redis 7](https://img.shields.io/badge/Redis-7.0+-DC382D.svg?logo=redis&logoColor=white)](https://redis.io)
-[![Tests](https://img.shields.io/badge/tests-200%20passed-brightgreen.svg)](tests/)
-[![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/pranjulya/prod-ai-api-wrapper/actions/workflows/ci.yml/badge.svg)](https://github.com/pranjulya/prod-ai-api-wrapper/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Redis 7](https://img.shields.io/badge/Redis-7%2B-DC382D.svg?logo=redis&logoColor=white)](https://redis.io)
+[![Ruff](https://img.shields.io/badge/lint-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
-<p align="center">
-  <a href="#-architecture--system-design">Architecture</a> •
-  <a href="#-key-engineering-highlights">Core Features</a> •
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-api-reference--contracts">API Contract</a> •
-  <a href="#-resilience--failure-handling">Resilience Matrix</a> •
-  <a href="#-testing--verification">Tests</a> •
-  <a href="#-in-depth-documentation">Learning & Docs</a>
-</p>
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [API](#api) · [Learn step by step](#learn-it-step-by-step) · [Troubleshooting](#troubleshooting)
 
 </div>
 
 ---
 
-## 🎯 Executive Summary & Problem Statement
+Project **01** of the *Building AI Systems from Scratch* series: **reliability and security for LLM calls**.
 
-In enterprise environments, allowing downstream microservices or frontend applications to communicate directly with third-party LLM providers (such as OpenAI) introduces severe operational, financial, and security risks:
-
-1. **Credential Exposure & Cost Spikes:** Exposing master API keys to multiple teams risks key exfiltration and unmetered spend.
-2. **Duplicate Billing on Retries:** Transient network timeouts cause clients to retry requests, creating duplicate billable LLM completions.
-3. **Cascading Rate-Limit Failures:** Uncoordinated client requests exhaust provider rate limits, degrading service across the entire fleet.
-4. **HTTP Connection Exhaustion:** Long-running generative responses lock up HTTP connection pools without asynchronous background job primitives.
-5. **Data & PII Leakage:** Sensitive prompts and proprietary completions accidentally leak into centralized log aggregators (Datadog, CloudWatch).
-6. **Webhook Vulnerabilities & Race Conditions:** Unverified webhook endpoints and concurrent out-of-order event delivery corrupt background job state.
-
-**Production API Wrapper** solves these challenges by acting as a hardened, high-throughput gateway between internal microservices and OpenAI.
-
----
-
-## 🏛️ Architecture & System Design
-
-```text
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            Internal Clients / Apps                          │
-└───────────────────────┬─────────────────────────────▲───────────────────────┘
-                        │ HTTP Bearer Auth            │ Polling (202 / 200)
-                        │ Idempotency-Key             │ Correlated JSON Logs
-                        │ X-Correlation-ID            │
-                        ▼                             │
-┌─────────────────────────────────────────────────────┴───────────────────────┐
-│                        FastAPI Resilience Wrapper                           │
-│                                                                             │
-│  ┌───────────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
-│  │ Correlation & Logging │  │ Bearer Token Auth    │  │ Rate Limiter     │  │
-│  │ (Zero PII / Secrets)  │  │ (Constant-Time Guard)│  │ (Atomic Redis)   │  │
-│  └───────────────────────┘  └──────────────────────┘  └──────────────────┘  │
-│                                                                             │
-│  ┌───────────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
-│  │ Idempotency Engine    │  │ Bounded Retry Engine │  │ Model Allowlist  │  │
-│  │ (SHA-256 Claim/Replay)│  │ (Exp Backoff+Jitter) │  │ (Policy Guard)   │  │
-│  └───────────────────────┘  └──────────────────────┘  └──────────────────┘  │
-└──────────────┬──────────────────────────────┬───────────────────────────────┘
-               │                              │
-               │ Synchronous / Async Call     │ Distributed Coordination
-               ▼                              ▼
-┌──────────────────────────────┐ ┌────────────────────────────────────────────┐
-│     OpenAI Responses API     │ │                  Redis 7                   │
-│                              │ │                                            │
-│  - gpt-5-mini / gpt-4o       │ │  • Distributed Rate-Limit Counters         │
-│  - Background Jobs           │ │  • Idempotency Claims & Replay Store       │
-│  - Signed Webhook Dispatch   │ │  • Durable Background Job State Machine    │
-└──────────────┬───────────────┘ │  • Processed Webhook Deduplication Lock    │
-               │                 └─────────────────────▲──────────────────────┘
-               │ Signed Webhook (HMAC-SHA256)          │ Atomic Lua Scripts
-               └───────────────────────────────────────┘
-```
-
----
-
-## ✨ Key Engineering Highlights
-
-### 🛡️ Zero-Trust Security & PII Protection
-* **Secret Isolation:** Upstream OpenAI credentials, webhook secrets, and internal auth keys are never logged, reflected in errors, or exposed to clients.
-* **Prompt & Completion Redaction:** Structured logs record metadata, latency, status codes, and correlation IDs, but **never** record prompt inputs or model outputs.
-* **Model Allowlisting:** Client requests are constrained to a strictly enforced whitelist (`OPENAI_ALLOWED_MODELS`), preventing unauthorized model consumption.
-
-### 🔁 Distributed Two-Phase Idempotency Engine
-* **Request Fingerprinting:** Combines the validated payload and the effective model into a deterministic SHA-256 hash.
-* **Distributed Locking (`SET NX EX`):** Claims keys atomically in Redis.
-* **Three-Way Resolution:**
-  1. *Identical Finished Request:* Instantly replays the stored response with zero upstream latency and zero cost.
-  2. *In-Flight Duplicate:* Returns `409 Conflict (idempotency_in_progress)` to prevent duplicate concurrent executions.
-  3. *Mismatched Payload Reuse:* Returns `409 Conflict (idempotency_key_reused)`.
-* **Automatic Rollback:** Provider failures release in-progress locks, allowing safe client retries.
-
-### ⚡ Atomic Shared Rate Limiting
-* Enforces request quotas across multi-worker and multi-instance deployments using Redis fixed windows.
-* Atomically executes `INCR` and `EXPIRE NX` within a single Redis transaction to eliminate counter leak bugs.
-* Returns HTTP `429` with standardized `Retry-After` headers and structured error envelopes.
-
-### ⏳ Asynchronous Background Engine & Verified Webhooks
-* **Non-Blocking Submissions:** Long-running requests return `202 Accepted` with a durable wrapper job ID (`job_<uuid>`) and status URL.
-* **Cryptographic Ingress:** `/webhooks/openai` verifies raw HMAC-SHA256 signatures (`webhook-signature`, `webhook-timestamp`, `webhook-id`) before reading bodies or modifying state.
-* **Atomic Lua Deduplication:** Concurrent and duplicate webhook deliveries are safely deduplicated using atomic Lua scripts.
-* **Race-Condition Safe Reconciliation:** Dual-path synchronization: handles webhooks arriving out of order or before initial Redis records commit.
-
-### 🔄 Adaptive Resilience & Upstream Translation
-* **Smart Retry Policy:** Retries only transient faults (network drops, 5xx, timeouts) using exponential backoff with full randomized jitter. Permanent errors (400, 401, 422) fail fast.
-* **Error Normalization:** Upstream vendor exceptions are converted into clean, documented HTTP error shapes (`504 upstream_timeout`, `503 upstream_unavailable`).
-
-### 🔍 Cloud-Native Observability & Health Probes
-* **Correlated Request Tracing:** Accepts or generates `X-Correlation-ID`, propagating it through response headers, logs, error responses, and job metadata.
-* **Kubernetes Probes:**
-  * `GET /health/live`: Unauthenticated process liveness (zero dependency).
-  * `GET /health/ready`: Deep dependency readiness (verifies Redis connection with `PING`).
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-| You need | Why | How |
-| :--- | :--- | :--- |
-| **Redis 7** on `localhost:6379` | Rate limits, idempotency and job state live in Redis; without it every authenticated call returns `503 redis_unavailable` | `docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine` (Docker Compose starts it for you) |
-| **An OpenAI API key** (paid) | `POST /v1/responses` and `POST /v1/responses/background` call OpenAI and are **billable**; read [Cost Safety](#cost-safety) first | Create one at <https://platform.openai.com/api-keys>, ideally in a dedicated project with a budget limit |
-| **Python 3.12+** and [uv](https://github.com/astral-sh/uv) (or `pip`) | Only for Option 2 and the test suite | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-
-Which keys in `.env` are which:
-
-* **External, you must replace:** `OPENAI_API_KEY` (your OpenAI key) and `OPENAI_WEBHOOK_SECRET` (the `whsec_...` signing secret of an OpenAI webhook endpoint; any non-placeholder string is fine if you are not receiving webhooks locally). The server refuses to start while either still begins with `replace-with-`.
-* **Local, works as-is:** `WRAPPER_API_KEY=local-dev-wrapper-key` is the bearer token *your* clients send to this wrapper. It is not an OpenAI key. The curl examples below and `scripts/smoke_test.py` use it by default. Change it to a long random value (`openssl rand -hex 32`) before exposing the service beyond your machine.
-
-### Option 1: Docker Compose (Recommended)
-
-Start the API Gateway and Redis 7 with a single command:
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/pranjulya/prod-ai-api-wrapper.git
-cd prod-ai-api-wrapper
-
-# 2. Configure environment variables
-cp .env.example .env
-# Edit .env and set OPENAI_API_KEY and OPENAI_WEBHOOK_SECRET (see Prerequisites)
-
-# 3. Launch multi-container stack
-docker compose up --build
-```
-
-The gateway will be live on `http://localhost:8000`.
-
----
-
-### Option 2: Local Python Environment
-
-**Requirements:** Python 3.12+ and Redis 7 running locally on port 6379.
-
-```bash
-# 1. Start Redis (bound to localhost — Redis 7 has no auth by default)
-docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine
-
-# 2. Configure environment variables
-cp .env.example .env
-# Edit .env and set OPENAI_API_KEY and OPENAI_WEBHOOK_SECRET (see Prerequisites)
-
-# 3. Setup Virtual Environment (python3 must be 3.12 or newer)
-python3 -m venv .venv
-source .venv/bin/activate
-
-# 4. Install dependencies
-pip install -e ".[dev]"
-
-# 5. Run development server
-uvicorn app.main:app --env-file .env --reload --port 8000
-```
-
-With uv instead: `uv sync --all-extras` then `make run`.
-
-If startup fails, the server logs a `startup_failed` JSON line whose `config_error` field names the setting to fix, for example `OPENAI_API_KEY is required` or `WRAPPER_API_KEY still has its .env.example placeholder value`.
-
-### Verify it works
-
-```bash
-# Liveness and Redis readiness (no auth, free)
-curl http://localhost:8000/health/ready
-# -> {"status":"ready"}   (503 redis_unavailable means Redis is not reachable)
-
-# One small, billable request through the wrapper
-curl -X POST http://localhost:8000/v1/responses \
-  -H "Authorization: Bearer local-dev-wrapper-key" \
-  -H "Idempotency-Key: first-run-001" \
-  -H "Content-Type: application/json" \
-  -d '{"input": "Say OK.", "max_output_tokens": 300}'
-```
-
-Interactive API docs are served without auth at <http://localhost:8000/docs> (Swagger UI) and <http://localhost:8000/redoc>.
-
-The test suite needs **no OpenAI key and no Redis**: `uv run pytest` (or `pytest` inside the venv).
-
----
-
-## 📡 API Reference & Contracts
-
-All authenticated routes require `Authorization: Bearer <WRAPPER_API_KEY>`.
-
-### 1. Synchronous LLM Generation
-`POST /v1/responses`
+Calling an LLM from a script is easy. Calling it from production is harder. You need to keep the provider key away from every client, avoid paying twice when a client retries, survive provider outages, stop one caller from using up the quota, and trace a failed request without writing prompts to your logs. This repository does all of that in about 1,800 lines of typed Python. Every behaviour has a test that runs offline and costs nothing.
 
 ```bash
 curl -X POST http://localhost:8000/v1/responses \
   -H "Authorization: Bearer local-dev-wrapper-key" \
-  -H "Idempotency-Key: req-uuid-001" \
-  -H "X-Correlation-ID: trace-abc-123" \
+  -H "Idempotency-Key: demo-001" \
   -H "Content-Type: application/json" \
-  -d '{
-    "input": "Summarize the benefits of event-driven architectures.",
-    "instructions": "Limit response to two sentences.",
-    "model": "gpt-5-mini",
-    "max_output_tokens": 150
-  }'
+  -d '{"input": "Say OK.", "max_output_tokens": 50}'
 ```
 
-**Response (`200 OK`):**
 ```json
 {
   "id": "wrp_resp_4acabae0-14a7-4af3-903f-03ed2d2096a4",
   "openai_response_id": "resp_abc123",
   "status": "completed",
   "model": "gpt-5-mini",
-  "output_text": "Event-driven architectures decouple services, enabling independent scaling and enhanced resilience. They improve real-time responsiveness by processing events asynchronously across distributed nodes.",
-  "usage": {
-    "input_tokens": 28,
-    "output_tokens": 34,
-    "total_tokens": 62
-  },
-  "correlation_id": "trace-abc-123"
+  "output_text": "OK.",
+  "usage": { "input_tokens": 9, "output_tokens": 3, "total_tokens": 12 },
+  "correlation_id": "0b6f6c1e-2a7e-4b8e-9d55-3f1f3f0d9a10"
 }
 ```
 
----
+If you send the same request again with the same `Idempotency-Key`, you get the same answer back from Redis. OpenAI is not called a second time and you are not billed again.
 
-### 2. Asynchronous Background Generation
-`POST /v1/responses/background`
+## What you get
+
+| Concern | What the wrapper does | Where to read it |
+| :--- | :--- | :--- |
+| **Secret isolation** | Clients use a wrapper bearer key. The OpenAI key stays on the server and is never logged or returned. | `app/config.py`, `app/middleware/authentication.py` |
+| **Authentication** | `Authorization: Bearer <WRAPPER_API_KEY>`, compared in constant time | `app/middleware/authentication.py` |
+| **Rate limiting** | Fixed-window counter in Redis (`INCR` + `EXPIRE NX` in one transaction), shared by every worker. Returns `429` with `Retry-After`. | `app/services/rate_limit.py` |
+| **Idempotency** | `SET NX EX` claim keyed by `Idempotency-Key`, with a SHA-256 fingerprint of the request. Replays the stored result or returns `409` on conflict. | `app/services/idempotency.py` |
+| **Retries** | At most 2 retries, only for timeouts, connection errors, `429` and `5xx`. Uses exponential backoff with jitter and honours `Retry-After` (capped at 5 s). The SDK's own retries are disabled. | `app/services/retry.py` |
+| **Model allowlist** | Rejects any model outside `OPENAI_ALLOWED_MODELS` before OpenAI is called | `app/api/responses.py` |
+| **Background jobs** | Returns `202` with a `job_…` ID. Job state lives in Redis, and polling reconciles it with OpenAI. | `app/api/responses.py`, `app/services/job_reconciliation.py` |
+| **Signed webhooks** | Verifies OpenAI webhook signatures, limits bodies to 1 MiB, and handles each event once using atomic Lua scripts | `app/api/webhooks.py`, `app/services/webhooks.py` |
+| **Observability** | JSON logs on an allowlist with correlation IDs, durations, retry counts and error categories. Prompts and outputs are never logged. | `app/logging.py`, `app/middleware/correlation.py` |
+| **Health probes** | `/health/live` (process only) and `/health/ready` (Redis `PING`) | `app/api/health.py` |
+
+## How it works
+
+```mermaid
+flowchart LR
+    C[Client app] -->|Bearer key, Idempotency-Key, X-Correlation-ID| W
+    subgraph W[FastAPI wrapper]
+        direction TB
+        M1[Correlation ID + JSON logs] --> M2[Bearer auth] --> M3[Rate limit] --> R[Routes: validate, allowlist, idempotency, retry]
+    end
+    R -->|responses.create / retrieve| O[(OpenAI Responses API)]
+    R <-->|claims, jobs, counters| D[(Redis 7)]
+    O -->|signed webhook| H["POST /webhooks/openai"] --> D
+```
+
+The request path, from outside in:
+
+1. **`CorrelationMiddleware`** accepts a safe `X-Correlation-ID` or creates one. It echoes the ID on every response and attaches it to every log line.
+2. **`AuthenticationMiddleware`** rejects a missing or wrong bearer key with `401`. Health, docs and webhook routes are exempt.
+3. **`RateLimitingMiddleware`** increments the Redis counter for the current window and returns `429` with `Retry-After` when it is full.
+4. **The route** validates the body with Pydantic (unknown fields are rejected), checks the model allowlist and claims the idempotency key. Then it calls OpenAI through the bounded retry loop and saves the normalized result.
+
+## Quickstart
+
+### Prerequisites
+
+| You need | Why |
+| :--- | :--- |
+| **Docker** (for Option A, or just to run Redis) | Simplest way to run Redis 7 |
+| **Python 3.12+** and **[uv](https://docs.astral.sh/uv/)** (Option B) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| **An OpenAI API key** | Needed only for the two endpoints that create responses. They are **billable**, so read [Cost safety](#cost-safety). Health checks, docs, auth, validation and the whole test suite work without a key. |
+
+### 1. Configure
 
 ```bash
+git clone https://github.com/pranjulya/prod-ai-api-wrapper.git
+cd prod-ai-api-wrapper
+cp .env.example .env
+```
+
+Open `.env` and replace the two values that start with `replace-with-`:
+
+- `OPENAI_API_KEY`: your OpenAI key. Ideally create it in a separate project with a budget limit.
+- `OPENAI_WEBHOOK_SECRET`: the `whsec_…` secret of an OpenAI webhook endpoint. If you are not receiving webhooks locally, any other string works.
+
+`WRAPPER_API_KEY=local-dev-wrapper-key` is the key **your clients** send to this wrapper. It works as is on localhost. Change it to a long random value (`openssl rand -hex 32`) before you expose the service. The server refuses to start while any secret still has its placeholder value.
+
+### 2a. Run with Docker Compose (recommended)
+
+```bash
+docker compose up --build
+```
+
+This starts Redis 7 and the API on <http://localhost:8000>. The `api` container reports healthy once `/health/ready` succeeds.
+
+### 2b. Run locally with uv
+
+```bash
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine   # Redis bound to localhost only
+make install    # uv sync: creates .venv from uv.lock
+make run        # uvicorn with --env-file .env and auto-reload on :8000
+```
+
+<details>
+<summary>Without make or uv (plain pip)</summary>
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --env-file .env --reload --port 8000
+```
+</details>
+
+### 3. Verify
+
+```bash
+curl http://localhost:8000/health/ready
+# {"status":"ready"}      <- 503 redis_unavailable means Redis is not reachable
+
+make test                                     # offline test suite, no key and no Redis needed
+uv run python scripts/smoke_test.py           # end-to-end check of a running server (2 billable calls)
+```
+
+The interactive API docs are at <http://localhost:8000/docs> and do not need auth.
+
+## API
+
+Every `/v1` route needs `Authorization: Bearer <WRAPPER_API_KEY>`. Every response, including errors, has an `X-Correlation-ID` header.
+
+| Method & path | Purpose | Success |
+| :--- | :--- | :--- |
+| `POST /v1/responses` | Synchronous generation (needs `Idempotency-Key`) | `200` normalized response |
+| `POST /v1/responses/background` | Start a background job (needs `Idempotency-Key`) | `202` job with `status_url` |
+| `GET /v1/responses/{job_id}` | Poll a job | `202` while `pending`/`in_progress`, `200` once terminal |
+| `POST /webhooks/openai` | OpenAI webhook receiver (signature-verified, no bearer key) | `200 {"received": true}` |
+| `GET /health/live`, `GET /health/ready` | Liveness and Redis readiness | `200` |
+
+**Request body** for both create endpoints. Unknown fields are rejected with `422`.
+
+| Field | Type | Rules |
+| :--- | :--- | :--- |
+| `input` | string | required, 1 to 50,000 characters, not blank |
+| `instructions` | string | optional, up to 10,000 characters |
+| `model` | string | optional, must be in `OPENAI_ALLOWED_MODELS` (defaults to `OPENAI_DEFAULT_MODEL`) |
+| `max_output_tokens` | integer | optional, 1 to 16,384 |
+| `metadata` | object of strings | optional, up to 16 keys (1 to 64 characters), values up to 512 characters |
+
+**Background flow:**
+
+```bash
+# 1. Submit
 curl -X POST http://localhost:8000/v1/responses/background \
   -H "Authorization: Bearer local-dev-wrapper-key" \
-  -H "Idempotency-Key: req-bg-uuid-002" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "input": "Perform deep architectural analysis on distributed transactions.",
-    "model": "gpt-5-mini"
-  }'
+  -H "Idempotency-Key: bg-001" -H "Content-Type: application/json" \
+  -d '{"input": "Write a haiku about retries.", "max_output_tokens": 200}'
+# -> 202 {"id": "job_9542a3f5-…", "status": "in_progress", "status_url": "/v1/responses/job_9542a3f5-…", …}
+
+# 2. Poll until status is completed, failed, cancelled or incomplete
+curl http://localhost:8000/v1/responses/job_9542a3f5-… -H "Authorization: Bearer local-dev-wrapper-key"
 ```
 
-**Response (`202 Accepted`):**
-```json
-{
-  "id": "job_9542a3f5-4844-4ea1-bda6-bcf7a92da2ed",
-  "status": "in_progress",
-  "created_at": "2026-09-02T12:00:00Z",
-  "expires_at": "2026-09-03T12:00:00Z",
-  "status_url": "/v1/responses/job_9542a3f5-4844-4ea1-bda6-bcf7a92da2ed",
-  "correlation_id": "corr-generated-uuid"
-}
+### Errors
+
+All errors have the same shape: `{"error": {"code": "...", "message": "...", "correlation_id": "..."}}`. Upstream messages and secrets are never included.
+
+| Situation | Status | `code` |
+| :--- | :---: | :--- |
+| Missing or wrong bearer key | 401 | `authentication_failed` |
+| Invalid `X-Correlation-ID` | 400 | `invalid_correlation_id` |
+| Model not in the allowlist | 400 | `unsupported_model` |
+| Invalid body or missing `Idempotency-Key` | 422 | `validation_error` |
+| Same key with a different body | 409 | `idempotency_key_reused` |
+| Same key while the first call is still running | 409 | `idempotency_in_progress` |
+| Rate limit window full (has a `Retry-After` header) | 429 | `rate_limit_exceeded` |
+| Unknown or expired job | 404 | `job_not_found` |
+| Bad webhook signature / body over 1 MiB | 401 / 413 | `invalid_webhook_signature` / `request_too_large` |
+| OpenAI unreachable, `5xx`, `429` or rejected the server key (after retries) | 503 | `upstream_unavailable` |
+| OpenAI timed out (after retries) | 504 | `upstream_timeout` |
+| Redis unreachable | 503 | `redis_unavailable` |
+| Any other upstream `4xx`, or an unexpected error | 500 | `internal_error` |
+
+**Retries and billing, honestly:** after a **timeout**, the idempotency claim is kept on purpose, because OpenAI may still finish and bill the request. A retry with the same key gets `409 idempotency_in_progress` until the claim expires. With the default 30 s timeout that is 110 s (`3 × OPENAI_TIMEOUT_SECONDS + 20`, and never less than 60 s). After any other provider failure the claim is released, so you can retry right away.
+
+## Configuration
+
+Settings come from environment variables and are checked at startup. A bad value stops the server with a `startup_failed` log line that names the setting but never shows its value.
+
+| Variable | Default | Notes |
+| :--- | :---: | :--- |
+| `OPENAI_API_KEY` | required | Never logged or returned |
+| `OPENAI_WEBHOOK_SECRET` | required | Used only by `POST /webhooks/openai` |
+| `WRAPPER_API_KEY` | required | Bearer key for your clients |
+| `REDIS_URL` | required | `redis://` or `rediss://` |
+| `OPENAI_ALLOWED_MODELS` | required | Comma-separated allowlist |
+| `OPENAI_DEFAULT_MODEL` | `gpt-5-mini` | Must be in the allowlist |
+| `OPENAI_TIMEOUT_SECONDS` | `30` | Timeout for each attempt |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `60` / `60` | One counter shared by all clients |
+| `JOB_TTL_SECONDS` | `86400` | How long job state is kept |
+| `IDEMPOTENCY_TTL_SECONDS` | `86400` | How long completed results can be replayed |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+
+## Cost safety
+
+`make test` never contacts OpenAI. Only two endpoints cost money: `POST /v1/responses` and `POST /v1/responses/background`. Polling and webhooks call `retrieve`, which does not create a new completion. Against a live key, `scripts/smoke_test.py` makes exactly **two** billable calls.
+
+To keep spend small, allow a single low-cost model, send short prompts with a small `max_output_tokens`, and use a separate OpenAI project with a budget limit. `RATE_LIMIT_REQUESTS` limits how many requests are made, not how much they cost. The smoke script sends 6 authenticated requests, so keep the limit at 6 or more.
+
+## Project structure
+
+```text
+app/
+├── main.py                 # App factory, lifespan (config, Redis, OpenAI client), middleware order
+├── config.py               # Settings validated at startup
+├── errors.py               # One error envelope and the status → code mapping
+├── logging.py              # JSON logs on an allowlist, Uvicorn log redaction
+├── middleware/             # correlation → authentication → rate limiting
+├── api/                    # health, responses (sync, background, polling), webhooks
+├── services/               # idempotency, rate_limit, retry, jobs, job_reconciliation, webhooks
+├── schemas/                # Pydantic request/response/job models
+└── clients/                # OpenAI and Redis client factories
+tests/                      # Offline suite with in-memory fakes for OpenAI and Redis
+scripts/smoke_test.py       # End-to-end check against a running server
+Learning/                   # Student guides: learning path, API design, Q&A, glossary, PDF
+docs/design/                # The design note written before each build phase
+docs/roadmap.md             # The original phase-by-phase build plan
 ```
 
-The wrapper submits the work to OpenAI before responding, so a freshly created job reports
-`in_progress` rather than `pending`. `pending` remains an internal pre-submission state that
-client responses do not observe, and the provider response ID is never exposed.
+## Learn it step by step
 
----
+This repository was built one operational concern at a time, and every step is still visible. For each phase:
 
-### 3. Poll Background Job Status
-`GET /v1/responses/{job_id}`
+1. Read the design note in [`docs/design/`](docs/design/).
+2. Read the code it introduced.
+3. Run its tests, for example `uv run pytest tests/test_idempotency.py -v`.
+
+| # | Concept | Design note | Code | Tests |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | Validated configuration | `04-configuration.md` | `app/config.py` | `test_config.py` |
+| 2 | Auth + correlation IDs | `05-authentication-correlation.md` | `app/middleware/` | `test_authentication.py` |
+| 3 | Redis + readiness | `06-redis-readiness.md` | `app/api/health.py` | `test_readiness.py` |
+| 4 | Distributed rate limiting | `07-rate-limiting.md` | `app/services/rate_limit.py` | `test_rate_limit*.py` |
+| 5 | Calling the Responses API | `08-openai-responses.md` | `app/api/responses.py` | `test_responses.py` |
+| 6 | Retries and error translation | `09-upstream-errors.md` | `app/services/retry.py` | `test_retry.py`, `test_upstream_errors.py` |
+| 7 | Idempotency | `10-idempotency.md` | `app/services/idempotency.py` | `test_idempotency*.py` |
+| 8 | Background jobs + polling | `11-…`, `12-…`, `15-background-job-poll-reconciliation.md` | `app/services/job*.py` | `test_background_responses.py`, `test_job_*.py` |
+| 9 | Signed webhooks | `13-openai-webhooks.md` | `app/api/webhooks.py` | `test_webhooks.py`, `test_webhook_service.py` |
+| 10 | Structured logging | `14-structured-json-logging.md` | `app/logging.py` | `test_logging.py` |
+
+Then go deeper with the [learning path](Learning/learning-path.md), the [API design guide](Learning/api-design.md), the [questions and answers](Learning/questions-and-answers.md), the [glossary](Learning/student-glossary.md) and the printable [interview study guide](Learning/interview-study-guide.pdf).
+
+**Exercises to try:** change the rate limit to a per-client key. Add a `429` that tells the client which limit it hit. Write a test that proves two concurrent requests with the same `Idempotency-Key` make exactly one provider call (start from `tests/test_idempotency.py`).
+
+## Development
 
 ```bash
-curl -X GET http://localhost:8000/v1/responses/job_9542a3f5-4844-4ea1-bda6-bcf7a92da2ed \
-  -H "Authorization: Bearer local-dev-wrapper-key"
+make install   # uv sync --all-extras (from uv.lock)
+make test      # pytest
+make lint      # ruff check + ruff format --check (app, tests, scripts)
+make format    # ruff format
+make run       # dev server on :8000
+make docker-up / make docker-down
 ```
 
-* Returns **`202 Accepted`** while job is `pending` or `in_progress`.
-* Returns **`200 OK`** once job is `completed` (with full output payload and token metrics) or reaches a terminal status (`failed`, `cancelled`).
-* Returns **`404 Not Found`** for unknown or expired jobs (>24h TTL).
+CI runs lint, tests and a Docker build on every pull request to `main`, plus a test run against the newest dependency versions installed with pip.
 
----
+## Troubleshooting
 
-### 4. Verified Webhook Ingress
-`POST /webhooks/openai`
+| Symptom | Cause and fix |
+| :--- | :--- |
+| Server exits with `startup_failed` and `config_error: … still has its .env.example placeholder value` | Replace the `replace-with-…` values in `.env`. |
+| `config_error: OPENAI_ALLOWED_MODELS is required` (or other settings) | Start with `--env-file .env` (`make run` does this) so the variables are loaded. |
+| Every call returns `503 redis_unavailable` | Redis is not running or `REDIS_URL` is wrong. Run `docker ps` and `redis-cli ping`. |
+| `401 authentication_failed` | Send `Authorization: Bearer <WRAPPER_API_KEY>`. This is the wrapper key from `.env`, not your OpenAI key. |
+| `503 upstream_unavailable` on create | OpenAI rejected the server key, is rate limiting you, or is unreachable. The server log line `openai_request_failed` shows the `error_category` (for example `openai_authentication`). |
+| `409 idempotency_in_progress` right after a `504` | Expected. The claim is kept after a timeout so you are not billed twice. Wait for it to expire or use a new key. |
+| `429 rate_limit_exceeded` | Wait for the number of seconds in `Retry-After`, or raise `RATE_LIMIT_REQUESTS` for local work. |
+| `make install` says `uv: command not found` | Install uv (see Prerequisites) or use the plain pip steps. |
 
-Receives cryptographically signed terminal lifecycle events from OpenAI:
-* Requires valid headers: `webhook-signature`, `webhook-timestamp`, `webhook-id`.
-* Enforces 1 MiB maximum payload limit.
-* Uses atomic Redis Lua transactions to deduplicate re-deliveries and prevent state regressions.
+## Contributing and security
 
----
+Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
-### 5. Health & Kubernetes Probes
+## License
 
-| Endpoint | Method | Auth | Dependency Check | Response |
-| :--- | :---: | :---: | :--- | :--- |
-| `/health/live` | `GET` | None | Process event loop | `200 {"status":"live"}` |
-| `/health/ready` | `GET` | None | Redis `PING` | `200 {"status":"ready"}` or `503` |
-
----
-
-## 🛡️ Resilience & Failure Handling
-
-| Scenario / Failure Mode | System Behavior | HTTP Status |
-| :--- | :--- | :---: |
-| **Missing / Invalid Bearer Key** | Request rejected at middleware before hitting business logic | `401 Unauthorized` |
-| **Missing Idempotency Key** | Request rejected at schema validation boundary | `422 Unprocessable` |
-| **Unapproved Model Requested** | Request rejected by model allowlist policy guard | `400 Bad Request` |
-| **Rate Limit Exceeded** | Fixed-window counter trips; returns `Retry-After` header | `429 Too Many Requests` |
-| **Idempotency Replay** | Identical payload returns cached result immediately | `200 OK` |
-| **Idempotency Collision** | Same key reused with different body or model | `409 Conflict` |
-| **Concurrent In-Flight Key** | Same key submitted while original execution is running | `409 Conflict` |
-| **OpenAI Upstream Outage / 5xx** | Bounded retries with exponential backoff & jitter; maps to safe wrapper error | `503 Service Unavailable` |
-| **OpenAI Upstream Timeout** | Exceeds timeout budget; cleans up in-progress idempotency locks | `504 Gateway Timeout` |
-| **Redis Outage** | Handled gracefully without crashing process; readiness probe turns red; error code `redis_unavailable` (distinct from OpenAI's `upstream_unavailable`) | `503 Service Unavailable` |
-| **Forged Webhook** | Invalid HMAC signature rejected before parsing or DB lookup | `401 Unauthorized` |
-| **Duplicate Webhook Delivery** | Processed atomically once via Lua script; redundant events return `200` | `200 OK` |
-
----
-
-## ⚙️ Configuration Reference
-
-All settings are configured via environment variables and strictly validated at application startup. Secrets that still start with the `.env.example` placeholder prefix `replace-with-` are rejected:
-
-| Variable | Type | Default | Description |
-| :--- | :---: | :---: | :--- |
-| `OPENAI_API_KEY` | String | *Required* | Upstream OpenAI Secret API Key (never logged or exposed) |
-| `OPENAI_WEBHOOK_SECRET` | String | *Required* | HMAC secret used to verify OpenAI webhook signatures |
-| `WRAPPER_API_KEY` | String | *Required* | Bearer token required for internal callers |
-| `REDIS_URL` | String | *Required* | Redis connection URL (`redis://...` or `rediss://...`) |
-| `OPENAI_ALLOWED_MODELS`| CSV | *Required* | Comma-separated allowlist of permitted models (startup fails if unset) |
-| `OPENAI_DEFAULT_MODEL` | String | `gpt-5-mini` | Default model when not specified in client payload |
-| `OPENAI_TIMEOUT_SECONDS`| Int | `30` | Maximum timeout before terminating upstream requests |
-| `RATE_LIMIT_REQUESTS` | Int | `60` | Max requests allowed within the rate limit window |
-| `RATE_LIMIT_WINDOW_SECONDS`| Int | `60` | Duration of the rate limit window |
-| `JOB_TTL_SECONDS` | Int | `86400` | Expiration TTL for background job state (24 hours) |
-| `IDEMPOTENCY_TTL_SECONDS` | Int | `86400` | Expiration TTL for cached idempotency records (24 hours)|
-| `LOG_LEVEL` | String | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
-
----
-
-## 🧪 Testing & Verification
-
-The test suite contains **200 comprehensive unit, integration, and contract tests**. All tests use deterministic in-memory fakes for OpenAI and Redis, ensuring **zero external network requests and zero billing costs**.
-
-```bash
-# Run the complete test suite
-pytest
-
-# Run tests with coverage and verbose output
-pytest -v --tb=short
-
-# Run smoke test script against running instance (uses WRAPPER_API_KEY or the .env.example key;
-# exits non-zero if any check fails)
-uv run python scripts/smoke_test.py --url http://localhost:8000
-```
-
-### Cost Safety
-
-`pytest` never contacts OpenAI, so it is always free to run. The smoke script is different: against a live wrapper it issues exactly **two billable `create` calls** (the synchronous and background creation paths). Everything else it checks — the idempotent replay, the `409` conflict, and job polling — is free.
-
-Only two endpoints can ever spend money:
-
-| Operation | Endpoint | Billable |
-| :--- | :--- | :---: |
-| Create a response | `POST /v1/responses` | Yes |
-| Create a background response | `POST /v1/responses/background` | Yes |
-| Read a job | `GET /v1/responses/{job_id}` | No — `retrieve` only |
-| Receive a webhook | `POST /webhooks/openai` | No — `retrieve` only |
-
-When running against a live key, keep the spend bounded:
-
-* Pin `OPENAI_ALLOWED_MODELS` to a single low-cost model. Any other model is rejected with `400 unsupported_model` before a provider call is made.
-* Set `RATE_LIMIT_REQUESTS` with care. It bounds *request volume*, not spend, and the free checks count against it too. The smoke script issues 6 authenticated requests against a 60-second window (only 2 of them billable), so a value below 6 will `429` the replay, conflict, background-creation, and polling checks. `10` leaves headroom for one smoke run plus a few manual calls.
-* Send a small `max_output_tokens` value and a one-word prompt.
-* Use a dedicated OpenAI project key with its own budget limit, then revoke it. This is the only guardrail that still holds if the application behaves unexpectedly.
-
-Retries are bounded at two retries (three attempts), and the SDK's own retry loop is disabled with `max_retries=0`, so exactly one retry mechanism is active. Note that the retry engine treats timeouts as transient, so a request that completed upstream but timed out locally can be billed twice; idempotency protects against client retries, not against that internal retry.
-
-### Test Coverage Highlights
-* **Authentication & Ingress Security (`test_authentication.py`):** Bearer token validation, empty/malformed headers, timing attacks.
-* **Rate Limiting Engine (`test_rate_limiting.py`, `test_rate_limit_service.py`):** Concurrency tests, window boundary transitions, Redis atomic pipelines.
-* **Idempotency Lifecycle (`test_idempotency.py`, `test_idempotency_service.py`):** Replay verification, body mismatch collisions, race conditions, rollback on failure.
-* **Background Jobs & Webhook Engine (`test_background_responses.py`, `test_webhooks.py`, `test_job_reconciliation.py`):** Signature verification, out-of-order deliveries, payload limits, state transitions.
-* **Retry Engine & Error Translation (`test_retry.py`, `test_upstream_errors.py`):** Backoff calculation, full jitter randomness, status code mapping.
-* **Observability & Logging (`test_logging.py`):** Asserts zero secret or prompt leakage in structured JSON records.
-
----
-
-## 📚 In-Depth Documentation & Study Materials
-
-Explore the documentation guides inside the [`Learning/`](Learning/) directory:
-
-* [**Learning Path & Concepts**](Learning/learning-path.md): Step-by-step breakdown of how each distributed systems concern was added.
-* [**API Contract Specifications**](Learning/api-design.md): In-depth schema and validation rules.
-* [**Engineering Questions & Answers**](Learning/questions-and-answers.md): 30+ deep-dive architectural trade-offs (e.g. why Redis over in-memory, why atomic Lua over optimistic locking, why omit prompt logging).
-* [**Interview Study Guide (PDF)**](Learning/interview-study-guide.pdf): Printable technical study guide covering distributed systems design for LLM gateways.
-
----
-
-## 🛠️ Developer Tooling & Makefile
-
-All Makefile targets invoke [`uv`](https://github.com/astral-sh/uv). Install `uv` first (`curl -LsSf https://astral.sh/uv/install.sh | sh`, or see the uv docs).
-
-```bash
-make help         # View all available developer commands
-make install      # Sync dependencies with uv
-make test         # Execute test suite
-make lint         # Run ruff linter and format check (app, tests, scripts)
-make format       # Auto-format codebase with ruff
-make run          # Start local API with live reloading
-make docker-up    # Build & launch container stack
-make docker-down  # Stop and tear down containers
-make clean        # Remove caches / build artifacts
-```
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE) © Pranjulya Bajpai

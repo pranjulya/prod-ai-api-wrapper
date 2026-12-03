@@ -60,6 +60,28 @@ jobs:
         run: |
           uv run pytest -v --tb=short
 
+  test-latest-deps:
+    # Mirrors the README "pip install" path: resolves the newest releases allowed by
+    # pyproject.toml instead of uv.lock, so SDK changes that break the suite show up here.
+    name: Tests against latest dependencies (pip)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install with pip
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Test Suite
+        run: pytest -q
+
   docker-build:
     name: Docker Build Verification
     runs-on: ubuntu-latest

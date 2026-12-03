@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeRedis
+from conftest import FakeRedis, openai_request, openai_response
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, RateLimitError
 from redis.exceptions import ConnectionError
@@ -75,8 +75,8 @@ def install(monkeypatch, redis, openai):
 
 def provider_error(kind, status_code=None):
     if kind in (APIConnectionError, APITimeoutError):
-        return kind(request=None)
-    response = SimpleNamespace(status_code=status_code, headers={}, request=None)
+        return kind(request=openai_request())
+    response = openai_response(status_code)
     return kind(
         message="provider secret: prompt",
         response=response,

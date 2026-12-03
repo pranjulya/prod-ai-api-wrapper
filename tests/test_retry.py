@@ -4,6 +4,7 @@ import logging
 
 import httpx
 import pytest
+from conftest import openai_request
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, RateLimitError
 
 from app.logging import log_event
@@ -17,9 +18,9 @@ def _response(status_code, headers=None):
 
 def _error(cls, **kwargs):
     if cls is APIConnectionError:
-        return cls(request=None)
+        return cls(request=openai_request())
     if cls is APITimeoutError:
-        return cls(request=None)
+        return cls(request=openai_request())
     if cls is AuthenticationError:
         return cls(message="no", response=kwargs.get("response", _response(401)), body=None)
     return cls(message="no", response=kwargs.get("response"), body=None)

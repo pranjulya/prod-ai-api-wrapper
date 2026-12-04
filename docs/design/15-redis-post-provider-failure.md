@@ -1,5 +1,7 @@
 # Redis Failure After Provider Acceptance
 
+> **Current behaviour:** this design is implemented. After OpenAI accepts a background create, a later Redis failure still returns `202`. See [architecture.md](architecture.md#background-jobs-polling-and-webhooks).
+
 ## Goal
 
 Prevent an idempotent client retry from creating a second OpenAI response when Redis fails after OpenAI has already accepted or completed the first request.

@@ -1,8 +1,11 @@
 # Background Job Poll Reconciliation Design
 
 **Date:** 2026-08-18
-**Status:** Approved for planning
+**Status:** Implemented (historical design note)
 **Scope:** Recover background jobs when an OpenAI webhook is missing or delayed
+
+> **Current behaviour:** this design is implemented in `app/services/job_reconciliation.py` and used by `GET /v1/responses/{job_id}`. See [architecture.md](architecture.md#background-jobs-polling-and-webhooks).
+
 
 ## Problem
 

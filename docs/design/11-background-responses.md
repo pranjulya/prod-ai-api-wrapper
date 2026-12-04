@@ -1,5 +1,7 @@
 # Phase 11 Background Response Creation Design
 
+> **Current behaviour:** if OpenAI accepted the background request and Redis then fails while saving the response id, the handler still returns `202` and does not release a completed claim (see `15-redis-post-provider-failure.md`). Redis errors use `503 redis_unavailable`. See [architecture.md](architecture.md#background-jobs-polling-and-webhooks).
+
 ## Goal
 
 Add an authenticated, idempotent `POST /v1/responses/background` endpoint that

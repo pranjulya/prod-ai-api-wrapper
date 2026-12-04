@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeRedis
+from conftest import FakeRedis, openai_request
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APITimeoutError, InvalidWebhookSignatureError
 from redis.exceptions import ConnectionError
@@ -386,7 +386,7 @@ def test_redis_failure_returns_retryable_503(monkeypatch, captured_events):
 def test_retrieval_timeout_returns_504_and_releases_claim(monkeypatch):
     redis = FakeRedis()
     seed_job(redis)
-    openai = FakeOpenAI(event=event(), response_error=APITimeoutError(request=None))
+    openai = FakeOpenAI(event=event(), response_error=APITimeoutError(request=openai_request()))
     install(monkeypatch, redis, openai)
 
     with TestClient(create_app()) as client:
@@ -400,7 +400,7 @@ def test_retrieval_timeout_returns_504_and_releases_claim(monkeypatch):
 def test_transient_retrieval_exhaustion_returns_503_and_releases_claim(monkeypatch):
     redis = FakeRedis()
     seed_job(redis)
-    openai = FakeOpenAI(event=event(), response_error=APIConnectionError(request=None))
+    openai = FakeOpenAI(event=event(), response_error=APIConnectionError(request=openai_request()))
     install(monkeypatch, redis, openai)
 
     with TestClient(create_app()) as client:
@@ -416,7 +416,7 @@ def test_transient_retrieval_is_retried_then_completed(monkeypatch):
         async def retrieve(self, response_id):
             self.retrieve_calls.append(response_id)
             if len(self.retrieve_calls) == 1:
-                raise APIConnectionError(request=None)
+                raise APIConnectionError(request=openai_request())
             return self.result
 
     redis = FakeRedis()

@@ -34,7 +34,7 @@ def load_settings() -> Settings:
     return Settings(
         openai_api_key=_secret("OPENAI_API_KEY"),
         openai_webhook_secret=_secret("OPENAI_WEBHOOK_SECRET"),
-        wrapper_api_key=_secret("WRAPPER_API_KEY"),
+        wrapper_api_key=_bearer_token("WRAPPER_API_KEY"),
         redis_url=_redis_url(_required("REDIS_URL")),
         allowed_models=allowed_models,
         default_model=default_model,
@@ -58,6 +58,15 @@ def _secret(name: str) -> str:
     value = _required(name)
     if value.lower().startswith(PLACEHOLDER_PREFIX):
         raise ConfigError(f"{name} still has its .env.example placeholder value; replace it with a real value")
+    return value
+
+
+def _bearer_token(name: str) -> str:
+    # Clients send this value in an HTTP header, and hmac.compare_digest() only accepts ASCII str,
+    # so anything else would turn every authenticated request into a 500 at runtime.
+    value = _secret(name)
+    if not (value.isascii() and value.isprintable()):
+        raise ConfigError(f"{name} must contain only printable ASCII characters")
     return value
 
 

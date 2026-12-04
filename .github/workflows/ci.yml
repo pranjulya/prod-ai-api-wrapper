@@ -38,17 +38,13 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
+      # CI runs the same make targets the README tells students to run,
+      # so a broken Makefile fails here instead of on a fresh clone.
       - name: Install dependencies
-        run: |
-          uv sync --all-extras --dev
+        run: make install
 
-      - name: Run Ruff Linter
-        run: |
-          uv run ruff check app tests scripts
-
-      - name: Check Ruff Formatting
-        run: |
-          uv run ruff format --check app tests scripts
+      - name: Lint and format check
+        run: make lint
 
       - name: Run Test Suite
         env:
@@ -57,8 +53,29 @@ jobs:
           WRAPPER_API_KEY: ci-wrapper-key
           REDIS_URL: redis://localhost:6379/0
           OPENAI_ALLOWED_MODELS: gpt-5-mini,gpt-4o
+        run: make test
+
+  test-latest-deps:
+    # Mirrors the README "pip install" path: resolves the newest releases allowed by
+    # pyproject.toml instead of uv.lock, so SDK changes that break the suite show up here.
+    name: Tests against latest dependencies (pip)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install with pip
         run: |
-          uv run pytest -v --tb=short
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Test Suite
+        run: pytest -q
 
   docker-build:
     name: Docker Build Verification

@@ -240,13 +240,14 @@ app/
 tests/                      # Offline suite with in-memory fakes for OpenAI and Redis
 scripts/smoke_test.py       # End-to-end check against a running server
 Learning/                   # Student guides: learning path, API design, Q&A, glossary, PDF
-docs/design/                # The design note written before each build phase
+docs/design/                # Start with architecture.md, then the design notes
+docs/PLAN.md                # Proposed next features (not built yet)
 docs/roadmap.md             # The original phase-by-phase build plan
 ```
 
 ## Learn it step by step
 
-This repository was built one operational concern at a time, and every step is still visible. For each phase:
+This repository was built one operational concern at a time, and every step is still visible. Start with [How the wrapper works today](docs/design/architecture.md). Then, for each phase:
 
 1. Read the design note in [`docs/design/`](docs/design/).
 2. Read the code it introduced.
@@ -254,18 +255,18 @@ This repository was built one operational concern at a time, and every step is s
 
 | # | Concept | Design note | Code | Tests |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | Validated configuration | `04-configuration.md` | `app/config.py` | `test_config.py` |
-| 2 | Auth + correlation IDs | `05-authentication-correlation.md` | `app/middleware/` | `test_authentication.py` |
-| 3 | Redis + readiness | `06-redis-readiness.md` | `app/api/health.py` | `test_readiness.py` |
-| 4 | Distributed rate limiting | `07-rate-limiting.md` | `app/services/rate_limit.py` | `test_rate_limit*.py` |
-| 5 | Calling the Responses API | `08-openai-responses.md` | `app/api/responses.py` | `test_responses.py` |
-| 6 | Retries and error translation | `09-upstream-errors.md` | `app/services/retry.py` | `test_retry.py`, `test_upstream_errors.py` |
-| 7 | Idempotency | `10-idempotency.md` | `app/services/idempotency.py` | `test_idempotency*.py` |
-| 8 | Background jobs + polling | `11-…`, `12-…`, `15-background-job-poll-reconciliation.md` | `app/services/job*.py` | `test_background_responses.py`, `test_job_*.py` |
-| 9 | Signed webhooks | `13-openai-webhooks.md` | `app/api/webhooks.py` | `test_webhooks.py`, `test_webhook_service.py` |
-| 10 | Structured logging | `14-structured-json-logging.md` | `app/logging.py` | `test_logging.py` |
+| 1 | Validated configuration | [04-configuration.md](docs/design/04-configuration.md) | `app/config.py` | `tests/test_config.py` |
+| 2 | Auth + correlation IDs | [05-authentication-correlation.md](docs/design/05-authentication-correlation.md) | `app/middleware/` | `tests/test_authentication.py` |
+| 3 | Redis + readiness | [06-redis-readiness.md](docs/design/06-redis-readiness.md) | `app/api/health.py` | `tests/test_readiness.py` |
+| 4 | Distributed rate limiting | [07-rate-limiting.md](docs/design/07-rate-limiting.md) | `app/services/rate_limit.py` | `tests/test_rate_limit*.py` |
+| 5 | Calling the Responses API | [08-openai-responses.md](docs/design/08-openai-responses.md) | `app/api/responses.py` | `tests/test_responses.py` |
+| 6 | Retries and error translation | [09-upstream-errors.md](docs/design/09-upstream-errors.md) | `app/services/retry.py` | `tests/test_retry.py`, `tests/test_upstream_errors.py` |
+| 7 | Idempotency | [10-idempotency.md](docs/design/10-idempotency.md) | `app/services/idempotency.py` | `tests/test_idempotency*.py` |
+| 8 | Background jobs + polling | [11](docs/design/11-background-responses.md), [12](docs/design/12-job-status.md), [15-poll](docs/design/15-background-job-poll-reconciliation.md) | `app/services/jobs.py`, `app/services/job_reconciliation.py` | `tests/test_background_responses.py`, `tests/test_job_*.py` |
+| 9 | Signed webhooks | [13-openai-webhooks.md](docs/design/13-openai-webhooks.md) | `app/api/webhooks.py` | `tests/test_webhooks.py`, `tests/test_webhook_service.py` |
+| 10 | Structured logging | [14-structured-json-logging.md](docs/design/14-structured-json-logging.md) | `app/logging.py` | `tests/test_logging.py` |
 
-Then go deeper with the [learning path](Learning/learning-path.md), the [API design guide](Learning/api-design.md), the [questions and answers](Learning/questions-and-answers.md), the [glossary](Learning/student-glossary.md) and the printable [interview study guide](Learning/interview-study-guide.pdf).
+Then go deeper with the [learning path](Learning/learning-path.md), the [API design guide](Learning/api-design.md), the [questions and answers](Learning/questions-and-answers.md), the [glossary](Learning/student-glossary.md) and the printable [interview study guide](Learning/interview-study-guide.pdf). Proposed next work is in [docs/PLAN.md](docs/PLAN.md).
 
 **Exercises to try:** change the rate limit to a per-client key. Add a `429` that tells the client which limit it hit. Write a test that proves two concurrent requests with the same `Idempotency-Key` make exactly one provider call (start from `tests/test_idempotency.py`).
 

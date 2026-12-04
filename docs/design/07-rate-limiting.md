@@ -1,5 +1,7 @@
 # Phase 7 Redis-Backed Rate Limiting Design
 
+> **Current behaviour:** a Redis failure returns `503 redis_unavailable`, not `upstream_unavailable`. Interactive docs (`/docs`, `/redoc`, `/openapi.json`) are also exempt from the limiter. See [architecture.md](architecture.md#rate-limiting).
+
 ## Goal
 
 Add a shared fixed-window rate limiter backed by the existing Redis client.

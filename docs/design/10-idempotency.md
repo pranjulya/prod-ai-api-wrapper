@@ -1,5 +1,7 @@
 # Phase 10 Redis-Backed Idempotency Design
 
+> **Current behaviour:** a provider **timeout** does not delete the in-progress claim (see phase 16). The first `SET NX` uses `processing_ttl` (about 110s at the default timeout), not `IDEMPOTENCY_TTL_SECONDS`. Redis failures return `503 redis_unavailable`. See [architecture.md](architecture.md#idempotency).
+
 ## Goal
 
 Prevent duplicate billable synchronous OpenAI requests when the internal

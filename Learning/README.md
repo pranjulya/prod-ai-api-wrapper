@@ -29,7 +29,7 @@ By the end, you can explain and implement a FastAPI service that validates an
 internal request, safely calls an upstream AI API, stores shared state in
 Redis, and exposes synchronous and background response workflows.
 
-Read [the learning path](learning-path.md) in order. Record design questions
+Start with [How the wrapper works today](../docs/design/architecture.md) for a map of the running code. Then read [the learning path](learning-path.md) in order. Record design questions
 and answers in [questions and answers](questions-and-answers.md) as each phase
 adds a new concern. For interview prep, use the printable
 [interview study guide](interview-study-guide.pdf).

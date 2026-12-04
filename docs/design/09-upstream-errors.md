@@ -1,5 +1,7 @@
 # Phase 9 Upstream Errors, Timeouts, and Retries
 
+> **Current behaviour:** after a provider timeout the idempotency claim is kept (a same-key retry is `409`, not a second OpenAI call). Non-5xx provider `4xx` errors currently surface as `500 internal_error`. See [architecture.md](architecture.md#idempotency) and [architecture.md](architecture.md#errors).
+
 ## Goal
 
 Translate OpenAI SDK failures into safe, correlated wrapper errors and retry

@@ -1,5 +1,7 @@
 # Phase 13: OpenAI Webhook Verification Design
 
+> **Current behaviour:** Redis failures on this path return `503 redis_unavailable`, not `upstream_unavailable`. See [architecture.md](architecture.md#background-jobs-polling-and-webhooks).
+
 ## Goal
 
 Accept OpenAI background-response terminal events only after signature

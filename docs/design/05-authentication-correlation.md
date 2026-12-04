@@ -1,5 +1,7 @@
 # Phase 5 Authentication and Correlation Design
 
+> **Current behaviour:** `/health/live`, `/health/ready`, `/docs`, `/redoc`, and `/openapi.json` are also exempt from the wrapper bearer key, not only `/webhooks/openai`. See [architecture.md](architecture.md#request-path).
+
 ## Scope
 
 Protect internal routes with the configured static bearer key and attach one

@@ -1,5 +1,7 @@
 # Phase 6 Redis Integration and Readiness Design
 
+> **Current behaviour:** `GET /health/ready` is unauthenticated. A Redis failure returns `503 redis_unavailable`, not `upstream_unavailable`. See [architecture.md](architecture.md#health).
+
 ## Scope
 
 Create one async Redis client per FastAPI process, close it during shutdown,

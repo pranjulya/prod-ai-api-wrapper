@@ -1,5 +1,7 @@
 # Phase 12 Background Job Status Design
 
+> **Current behaviour:** polling a non-terminal job **does** call OpenAI `responses.retrieve` to reconcile state when the job has a provider id (see `15-background-job-poll-reconciliation.md`). Clients can observe `pending`. Redis failures return `503 redis_unavailable`. See [architecture.md](architecture.md#background-jobs-polling-and-webhooks).
+
 ## Goal
 
 Add an authenticated polling endpoint that reads durable background-job state

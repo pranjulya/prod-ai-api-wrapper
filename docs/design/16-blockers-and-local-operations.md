@@ -1,5 +1,7 @@
 # Remaining Blockers and Phase 16 Local Operations
 
+> **Current behaviour:** the blockers listed here were implemented. `processing_ttl` is `max(60, 3 × OPENAI_TIMEOUT_SECONDS + 20)` seconds (110s at the default 30s timeout), not `3 × timeout + 10`. Docker Compose publishes the API on `127.0.0.1:8000` only. See [architecture.md](architecture.md#idempotency).
+
 **Date:** 2026-08-20
 **Status:** Approved
 

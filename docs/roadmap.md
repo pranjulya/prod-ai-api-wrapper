@@ -1,5 +1,8 @@
 # Production API Wrapper — Complete Roadmap
 
+> This is the **original** phase-by-phase build plan. The running system is documented in [design/architecture.md](design/architecture.md). Some later work superseded earlier plan text; when they disagree, trust the architecture page, the code, and the tests.
+
+
 ## 1. Project goal
 
 Build a production-style FastAPI service that sits between an internal application and the OpenAI Responses API.

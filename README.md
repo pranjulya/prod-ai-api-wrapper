@@ -26,7 +26,7 @@ curl -X POST http://localhost:8000/v1/responses \
   -H "Authorization: Bearer local-dev-wrapper-key" \
   -H "Idempotency-Key: demo-001" \
   -H "Content-Type: application/json" \
-  -d '{"input": "Say OK.", "max_output_tokens": 50}'
+  -d '{"input": "Say OK.", "max_output_tokens": 500}'
 ```
 
 ```json
@@ -171,7 +171,7 @@ Every `/v1` route needs `Authorization: Bearer <WRAPPER_API_KEY>`. Every respons
 curl -X POST http://localhost:8000/v1/responses/background \
   -H "Authorization: Bearer local-dev-wrapper-key" \
   -H "Idempotency-Key: bg-001" -H "Content-Type: application/json" \
-  -d '{"input": "Write a haiku about retries.", "max_output_tokens": 200}'
+  -d '{"input": "Write a haiku about retries.", "max_output_tokens": 500}'
 # -> 202 {"id": "job_9542a3f5-…", "status": "in_progress", "status_url": "/v1/responses/job_9542a3f5-…", …}
 
 # 2. Poll until status is completed, failed, cancelled or incomplete

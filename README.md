@@ -11,7 +11,7 @@
 [![Ruff](https://img.shields.io/badge/lint-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
-[Quickstart](#quickstart) · [How it works](#how-it-works) · [API](#api) · [Learn step by step](#learn-it-step-by-step) · [Troubleshooting](#troubleshooting)
+[Free demo](#try-it-free-no-api-key) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [API](#api) · [Learn step by step](#learn-it-step-by-step) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -78,6 +78,32 @@ The request path, from outside in:
 2. **`AuthenticationMiddleware`** rejects a missing or wrong bearer key with `401`. Health, docs and webhook routes are exempt.
 3. **`RateLimitingMiddleware`** increments the Redis counter for the current window and returns `429` with `Retry-After` when it is full.
 4. **The route** validates the body with Pydantic (unknown fields are rejected), checks the model allowlist and claims the idempotency key. Then it calls OpenAI through the bounded retry loop and saves the normalized result.
+
+## Try it free (no API key)
+
+The demo runs the real wrapper and real Redis against a fake OpenAI server on your machine. You need Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/pranjulya/prod-ai-api-wrapper.git
+cd prod-ai-api-wrapper
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine
+make demo
+```
+
+```text
+[PASS] A client retry is not billed twice
+       2 identical requests -> HTTP 200, 200. Provider calls: 1
+[PASS] A reused key with a different body is refused
+       HTTP 409 idempotency_key_reused. Provider calls: 1
+[PASS] A wrong client key never reaches the provider
+       HTTP 401 authentication_failed. Provider calls: 1
+[PASS] A short provider outage is retried
+       Provider returned 503 once -> client still got HTTP 200 after 2 provider calls
+[PASS] The rate limit stops a flood
+       8 more requests -> 4 accepted, 4 got HTTP 429
+```
+
+The answers are fixed text, so this proves the gateway behaviour and not model quality. The code is in [`scripts/demo.py`](scripts/demo.py).
 
 ## Quickstart
 
@@ -238,6 +264,7 @@ app/
 ├── schemas/                # Pydantic request/response/job models
 └── clients/                # OpenAI and Redis client factories
 tests/                      # Offline suite with in-memory fakes for OpenAI and Redis
+scripts/demo.py             # Free demo: real wrapper, fake OpenAI server
 scripts/smoke_test.py       # End-to-end check against a running server
 Learning/                   # Student guides: learning path, API design, Q&A, glossary, PDF
 docs/design/                # The design note written before each build phase
@@ -274,6 +301,7 @@ Then go deeper with the [learning path](Learning/learning-path.md), the [API des
 ```bash
 make install   # uv sync --all-extras (from uv.lock)
 make test      # pytest
+make demo      # free demo against a fake OpenAI server (needs Redis)
 make lint      # ruff check + ruff format --check (app, tests, scripts)
 make format    # ruff format
 make run       # dev server on :8000

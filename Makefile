@@ -1,9 +1,10 @@
-.PHONY: help install test lint format run docker-up docker-down clean
+.PHONY: help install test demo lint format run docker-up docker-down clean
 
 help:
 	@echo "Available commands:"
 	@echo "  make install     Create .venv and install the locked app + dev dependencies (uv sync)"
 	@echo "  make test        Run full automated test suite"
+	@echo "  make demo        Run the free demo against a fake OpenAI server (needs Redis, no API key)"
 	@echo "  make lint        Run ruff linter and format check"
 	@echo "  make format      Format code with ruff"
 	@echo "  make run         Start local FastAPI development server"
@@ -16,6 +17,9 @@ install:
 
 test:
 	uv run --all-extras pytest -v
+
+demo:
+	uv run --all-extras python scripts/demo.py
 
 lint:
 	uv run --all-extras ruff check app tests scripts

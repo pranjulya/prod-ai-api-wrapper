@@ -55,6 +55,9 @@ jobs:
           OPENAI_ALLOWED_MODELS: gpt-5-mini,gpt-4o
         run: make test
 
+      - name: Run the free demo
+        run: make demo
+
   test-latest-deps:
     # Mirrors the README "pip install" path: resolves the newest releases allowed by
     # pyproject.toml instead of uv.lock, so SDK changes that break the suite show up here.
